@@ -15,15 +15,18 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
@@ -60,9 +63,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -72,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -99,8 +105,11 @@ fun EditorScreen(
     val colors = LocalAppColors.current
     val initialMeta = remember(articleId) { app.articles.firstOrNull { it.id == articleId } }
     val initialBody = remember(articleId) { app.repo.readBody(articleId) }
-    val editorState = remember(articleId) {
-        MarkdownEditorState(parseMarkdown(initialBody)).also { it.activeId = it.blocks.firstOrNull()?.id }
+    var format by remember(articleId) { mutableStateOf(if (initialMeta?.format == "markdown") "markdown" else "text") }
+    var textBody by remember(articleId) { mutableStateOf(initialBody) }
+    var mdKey by remember(articleId) { mutableIntStateOf(0) }
+    val editorState = remember(articleId, mdKey) {
+        MarkdownEditorState(parseMarkdown(textBody)).also { it.activeId = it.blocks.firstOrNull()?.id }
     }
     val scope = rememberCoroutineScope()
 
@@ -109,33 +118,49 @@ fun EditorScreen(
     var showMore by remember { mutableStateOf(false) }
     var showLinkDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showSourceDialog by remember { mutableStateOf(false) }
     var linkUrl by remember { mutableStateOf("") }
     var linkText by remember { mutableStateOf("") }
 
-    val baselineRef = remember(articleId) { arrayOf<String?>(null) }
-    LaunchedEffect(editorState) {
-        baselineRef[0] = editorState.toMarkdown()
-        var first = true
-        snapshotFlow { editorState.version }.collectLatest {
-            if (first) {
-                first = false
-                return@collectLatest
-            }
+    val baselineRef = remember(articleId) { arrayOf<String?>(initialBody) }
+    val latestFormat = rememberUpdatedState(format)
+    val latestText = rememberUpdatedState(textBody)
+    val latestEditor = rememberUpdatedState(editorState)
+
+    fun currentSource(): String =
+        if (latestFormat.value == "text") latestText.value else latestEditor.value.toMarkdown()
+
+    fun switchFormat() {
+        if (format == "text") {
+            format = "markdown"
+            mdKey++
+            app.setFormat(articleId, "markdown")
+        } else {
+            textBody = editorState.toMarkdown()
+            format = "text"
+            app.setFormat(articleId, "text")
+        }
+    }
+
+    LaunchedEffect(articleId, editorState) {
+        snapshotFlow {
+            if (latestFormat.value == "text") latestText.value else latestEditor.value.version
+        }.collectLatest {
             delay(700)
-            val md = editorState.toMarkdown()
-            if (md != baselineRef[0]) {
-                baselineRef[0] = md
-                app.saveBody(articleId, md)
+            val src = currentSource()
+            if (src != baselineRef[0]) {
+                baselineRef[0] = src
+                app.saveBody(articleId, src)
             }
         }
     }
-    DisposableEffect(editorState) {
-        app.currentMarkdownProvider = { editorState.toMarkdown() }
+    DisposableEffect(articleId) {
+        app.currentMarkdownProvider = { currentSource() }
         onDispose {
-            val md = editorState.toMarkdown()
-            if (md != baselineRef[0]) {
-                baselineRef[0] = md
-                app.saveBody(articleId, md)
+            val src = currentSource()
+            if (src != baselineRef[0]) {
+                baselineRef[0] = src
+                app.saveBody(articleId, src)
             }
             if (app.currentId == articleId) app.currentMarkdownProvider = null
         }
@@ -154,7 +179,9 @@ fun EditorScreen(
         }
     }
 
-    val wordCount = editorState.wordCount()
+    val wordCount = if (format == "text") textBody.count { !it.isWhitespace() } else editorState.wordCount()
+    val currentPlainText = if (format == "text") textBody else editorState.plainText()
+    val currentSourceText = if (format == "text") textBody else editorState.toMarkdown()
 
     Column(
         modifier = Modifier
@@ -204,17 +231,17 @@ fun EditorScreen(
                             Text(if (app.prefs.copyAddBlankLine) "复制正文内容（段落间加空行）" else "复制正文内容（不加空行）")
                         },
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
-                        onClick = { showMore = false; app.copyBodyText(editorState.plainText()) },
+                        onClick = { showMore = false; app.copyBodyText(currentPlainText) },
                     )
                     DropdownMenuItem(
-                        text = { Text("复制 Markdown 源码") },
+                        text = { Text("显示 Markdown 源码") },
                         leadingIcon = { Icon(Icons.Outlined.Code, null) },
-                        onClick = { showMore = false; app.copyText("Markdown 源码", editorState.toMarkdown()) },
+                        onClick = { showMore = false; showSourceDialog = true },
                     )
                     DropdownMenuItem(
                         text = { Text("分享正文") },
                         leadingIcon = { Icon(Icons.Outlined.Share, null) },
-                        onClick = { showMore = false; app.shareText(title.ifBlank { "未命名" }, editorState.plainText()) },
+                        onClick = { showMore = false; app.shareText(title.ifBlank { "未命名" }, currentPlainText) },
                     )
                     DropdownMenuItem(
                         text = { Text("删除文章") },
@@ -235,18 +262,28 @@ fun EditorScreen(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            MarkdownEditor(
-                state = editorState,
-                readOnly = !editing,
-                fontSize = app.prefs.fontSize,
-                colors = colors,
-                fontFamily = EditorFontFamily,
-                resolveImage = { path -> app.repo.resolve(path) },
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (format == "text") {
+                PlainTextEditor(
+                    text = textBody,
+                    onTextChange = { if (editing) textBody = it },
+                    readOnly = !editing,
+                    fontSize = app.prefs.fontSize,
+                    colors = colors,
+                )
+            } else {
+                MarkdownEditor(
+                    state = editorState,
+                    readOnly = !editing,
+                    fontSize = app.prefs.fontSize,
+                    colors = colors,
+                    fontFamily = EditorFontFamily,
+                    resolveImage = { path -> app.repo.resolve(path) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
-        if (editing) {
+        if (format == "markdown" && editing) {
             FormatToolbar(
                 state = editorState,
                 colors = colors,
@@ -275,6 +312,21 @@ fun EditorScreen(
                 Text("简墨", fontSize = 15.sp, color = colors.ink)
             }
             Spacer(Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(colors.accentSoft)
+                    .clickable { switchFormat() }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = if (format == "text") "Markdown" else "文本",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.accent,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             RoundButton(
                 onClick = { editing = !editing },
                 icon = if (editing) Icons.Outlined.Visibility else Icons.Outlined.Edit,
@@ -321,6 +373,35 @@ fun EditorScreen(
         )
     }
 
+    if (showSourceDialog) {
+        AlertDialog(
+            onDismissRequest = { showSourceDialog = false },
+            containerColor = colors.card,
+            title = { Text("Markdown 源码") },
+            text = {
+                SelectionContainer {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 400.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            text = currentSourceText.ifEmpty { "（空）" },
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = colors.ink,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSourceDialog = false }) { Text("关闭") }
+            },
+        )
+    }
+
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
@@ -341,6 +422,31 @@ fun EditorScreen(
 }
 
 private val EMPTY_MARKS = emptyList<com.linuxwff.jianmo.editor.Mark>()
+
+@Composable
+private fun PlainTextEditor(
+    text: String,
+    onTextChange: (String) -> Unit,
+    readOnly: Boolean,
+    fontSize: Float,
+    colors: AppColors,
+) {
+    BasicTextField(
+        value = text,
+        onValueChange = onTextChange,
+        readOnly = readOnly,
+        textStyle = TextStyle(
+            fontSize = fontSize.sp,
+            lineHeight = (fontSize * 1.7f).sp,
+            color = colors.ink,
+            fontFamily = EditorFontFamily,
+        ),
+        cursorBrush = SolidColor(colors.accent),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 18.dp, vertical = 6.dp),
+    )
+}
 
 @Composable
 private fun FormatToolbar(

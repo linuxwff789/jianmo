@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -530,20 +532,33 @@ private fun TableBlock(
 ) {
     val rows = if (block.rows.isEmpty()) listOf(listOf("", "")) else block.rows
     val cols = rows.maxOf { it.size }.coerceAtLeast(1)
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val cursor = state.tableCursor?.takeIf { it.blockId == block.id }
+    val anchorRow = (cursor?.row ?: 0).coerceIn(0, rows.size - 1)
+    val anchorCol = (cursor?.col ?: 0).coerceIn(0, cols - 1)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.5.dp, colors.border, RoundedCornerShape(8.dp)),
+    ) {
         for (r in 0 until rows.size) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 for (c in 0 until cols) {
                     val cell = rows[r].getOrElse(c) { "" }
+                    val focusedCell = cursor != null && cursor.row == r && cursor.col == c
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .border(0.5.dp, colors.border)
+                            .background(if (focusedCell) colors.accentSoft else Color.Transparent)
+                            .border(1.dp, colors.border)
                             .padding(4.dp),
                     ) {
                         BasicTextField(
                             value = cell,
-                            onValueChange = { if (!readOnly) state.updateTableCell(block.id, r, c, it) },
+                            onValueChange = {
+                                state.focusTableCell(block.id, r, c)
+                                if (!readOnly) state.updateTableCell(block.id, r, c, it)
+                            },
                             readOnly = readOnly,
                             singleLine = true,
                             textStyle = TextStyle(
@@ -554,28 +569,46 @@ private fun TableBlock(
                             cursorBrush = SolidColor(colors.accent),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .onFocusChanged { if (it.isFocused) state.activeId = block.id },
+                                .onFocusChanged { if (it.isFocused) state.focusTableCell(block.id, r, c) },
                         )
                     }
                 }
             }
         }
         if (!readOnly) {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(onClick = { state.addTableRow(block.id) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                    Text("＋行", fontSize = 11.sp, color = colors.secondary)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${anchorRow + 1}行${anchorCol + 1}列",
+                    fontSize = 10.sp,
+                    color = colors.secondary,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+                TextButton(onClick = { state.insertTableRow(block.id, anchorRow, above = true) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                    Text("↑插行", fontSize = 11.sp, color = colors.secondary)
                 }
-                TextButton(onClick = { state.addTableCol(block.id) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                    Text("＋列", fontSize = 11.sp, color = colors.secondary)
+                TextButton(onClick = { state.insertTableRow(block.id, anchorRow, above = false) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                    Text("↓插行", fontSize = 11.sp, color = colors.secondary)
                 }
-                TextButton(onClick = { state.removeTableRow(block.id) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                    Text("－行", fontSize = 11.sp, color = colors.secondary)
+                TextButton(onClick = { state.insertTableCol(block.id, anchorCol, left = true) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                    Text("←插列", fontSize = 11.sp, color = colors.secondary)
                 }
-                TextButton(onClick = { state.removeTableCol(block.id) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                    Text("－列", fontSize = 11.sp, color = colors.secondary)
+                TextButton(onClick = { state.insertTableCol(block.id, anchorCol, left = false) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                    Text("→插列", fontSize = 11.sp, color = colors.secondary)
                 }
-                TextButton(onClick = { state.removeBlock(block.id) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                    Text("删除", fontSize = 11.sp, color = colors.secondary)
+                TextButton(onClick = { state.deleteTableRow(block.id, anchorRow) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                    Text("删行", fontSize = 11.sp, color = colors.secondary)
+                }
+                TextButton(onClick = { state.deleteTableCol(block.id, anchorCol) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                    Text("删列", fontSize = 11.sp, color = colors.secondary)
+                }
+                TextButton(onClick = { state.removeBlock(block.id) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                    Text("删表", fontSize = 11.sp, color = colors.accent)
                 }
             }
         }

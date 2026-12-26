@@ -101,6 +101,15 @@ class AppState(context: Context) {
         scheduleAutoSync()
     }
 
+    fun setFormat(id: String, format: String) {
+        val idx = articles.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        val normalized = if (format == "markdown") "markdown" else "text"
+        if (articles[idx].format == normalized) return
+        articles[idx] = articles[idx].copy(format = normalized)
+        scheduleLibrarySave()
+    }
+
     fun saveBody(id: String, markdown: String) {
         val idx = articles.indexOfFirst { it.id == id }
         if (idx < 0) return

@@ -81,12 +81,15 @@ private fun setFlag(m: Mark, style: InlineStyle, value: Boolean): Mark = when (s
 
 private fun hasAnyStyle(m: Mark): Boolean = m.bold || m.italic || m.strike || m.code || m.link != null
 
+data class TableCursor(val blockId: String, val row: Int, val col: Int)
+
 class MarkdownEditorState(initial: List<MdBlock>) {
     val blocks = mutableStateListOf<MdBlock>().also { it.addAll(if (initial.isEmpty()) listOf(MdBlock()) else initial) }
     var version by mutableIntStateOf(0)
     var activeId by mutableStateOf<String?>(null)
     var selection by mutableStateOf(TextRange.Zero)
     var requestFocusId by mutableStateOf<String?>(null)
+    var tableCursor by mutableStateOf<TableCursor?>(null)
 
     private val undoStack = ArrayDeque<List<MdBlock>>()
     private val redoStack = ArrayDeque<List<MdBlock>>()
@@ -181,6 +184,7 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         if (idx < 0) return
         pushUndo(null, true)
         blocks.removeAt(idx)
+        if (tableCursor?.blockId == id) tableCursor = null
         if (blocks.isEmpty()) blocks.add(MdBlock())
         version++
         val prev = blocks.getOrNull((idx - 1).coerceAtLeast(0))
@@ -329,7 +333,9 @@ class MarkdownEditorState(initial: List<MdBlock>) {
     }
 
     fun updateTableCell(blockId: String, row: Int, col: Int, value: String) {
-        val b = blocks.firstOrNull { it.id == blockId } ?: return
+        val idx = blocks.indexOfFirst { it.id == blockId }
+        if (idx < 0) return
+        val b = blocks[idx]
         val rows = b.rows.mapIndexed { ri, cells ->
             if (ri != row) cells else cells.mapIndexed { ci, cell -> if (ci == col) value else cell }
         }.toMutableList()
@@ -337,34 +343,67 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         val maxCols = rows.maxOf { it.size }.coerceAtLeast(col + 1)
         val normalized = rows.map { if (it.size < maxCols) it + List(maxCols - it.size) { "" } else it }
         val newBlock = b.copy(rows = normalized)
-        blocks[blocks.indexOfFirst { it.id == blockId }] = newBlock
+        blocks[idx] = newBlock
+        tableCursor = TableCursor(blockId, row, col)
         version++
     }
 
-    fun addTableRow(blockId: String) {
-        val b = blocks.firstOrNull { it.id == blockId } ?: return
-        val cols = (b.rows.maxOfOrNull { it.size } ?: 2).coerceAtLeast(1)
-        val newBlock = b.copy(rows = b.rows + listOf(List(cols) { "" }))
-        updateBlock(newBlock, forceUndo = true)
+    fun focusTableCell(blockId: String, row: Int, col: Int) {
+        tableCursor = TableCursor(blockId, row, col)
+        activeId = blockId
     }
 
-    fun removeTableRow(blockId: String) {
-        val b = blocks.firstOrNull { it.id == blockId } ?: return
-        if (b.rows.size <= 1) return
-        updateBlock(b.copy(rows = b.rows.dropLast(1)), forceUndo = true)
+    private fun tableRows(b: MdBlock): List<List<String>> {
+        val rows = if (b.rows.isEmpty()) listOf(listOf("", "")) else b.rows
+        val cols = rows.maxOf { it.size }.coerceAtLeast(1)
+        return rows.map { if (it.size < cols) it + List(cols - it.size) { "" } else it }
     }
 
-    fun addTableCol(blockId: String) {
+    fun insertTableRow(blockId: String, anchorRow: Int, above: Boolean) {
         val b = blocks.firstOrNull { it.id == blockId } ?: return
-        val rows = if (b.rows.isEmpty()) listOf(listOf("", "")) else b.rows.map { it + "" }
-        updateBlock(b.copy(rows = rows), forceUndo = true)
+        val rows = tableRows(b)
+        val cols = rows.first().size
+        val at = (if (above) anchorRow else anchorRow + 1).coerceIn(0, rows.size)
+        val newRows = rows.toMutableList()
+        newRows.add(at, List(cols) { "" })
+        updateBlock(b.copy(rows = newRows), forceUndo = true)
+        tableCursor = TableCursor(blockId, at, (tableCursor?.col ?: 0).coerceIn(0, cols - 1))
     }
 
-    fun removeTableCol(blockId: String) {
+    fun deleteTableRow(blockId: String, anchorRow: Int) {
         val b = blocks.firstOrNull { it.id == blockId } ?: return
-        val cols = b.rows.maxOfOrNull { it.size } ?: 0
+        val rows = tableRows(b)
+        if (rows.size <= 1) return
+        val at = anchorRow.coerceIn(0, rows.size - 1)
+        val newRows = rows.toMutableList()
+        newRows.removeAt(at)
+        updateBlock(b.copy(rows = newRows), forceUndo = true)
+        tableCursor = TableCursor(blockId, at.coerceAtMost(newRows.size - 1), (tableCursor?.col ?: 0).coerceIn(0, rows.first().size - 1))
+    }
+
+    fun insertTableCol(blockId: String, anchorCol: Int, left: Boolean) {
+        val b = blocks.firstOrNull { it.id == blockId } ?: return
+        val rows = tableRows(b)
+        val cols = rows.first().size
+        val at = (if (left) anchorCol else anchorCol + 1).coerceIn(0, cols)
+        val newRows = rows.map { row ->
+            val cells = row.toMutableList()
+            cells.add(at, "")
+            cells.toList()
+        }
+        updateBlock(b.copy(rows = newRows), forceUndo = true)
+        tableCursor = TableCursor(blockId, (tableCursor?.row ?: 0).coerceIn(0, newRows.size - 1), at)
+    }
+
+    fun deleteTableCol(blockId: String, anchorCol: Int) {
+        val b = blocks.firstOrNull { it.id == blockId } ?: return
+        val rows = tableRows(b)
+        val cols = rows.first().size
         if (cols <= 1) return
-        updateBlock(b.copy(rows = b.rows.map { it.dropLast(1) }), forceUndo = true)
+        val at = anchorCol.coerceIn(0, cols - 1)
+        val newRows = rows.map { row -> row.filterIndexed { i, _ -> i != at } }
+        updateBlock(b.copy(rows = newRows), forceUndo = true)
+        tableCursor = TableCursor(blockId, (tableCursor?.row ?: 0).coerceIn(0, newRows.size - 1), at.coerceAtMost(cols - 2))
     }
 
     fun toMarkdown(): String = serializeMarkdown(blocks)

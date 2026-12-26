@@ -6,4 +6,5 @@ data class ArticleMeta(
     val createdAt: Long,
     val updatedAt: Long,
     val deleted: Boolean = false,
+    val format: String = "text",
 )

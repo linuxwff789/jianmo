@@ -37,6 +37,7 @@ class WorkspaceRepository(context: Context) {
                         createdAt = o.optLong("createdAt", System.currentTimeMillis()),
                         updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
                         deleted = o.optBoolean("deleted", false),
+                        format = o.optString("format", "text").ifBlank { "text" },
                     )
                 )
             }
@@ -60,6 +61,7 @@ class WorkspaceRepository(context: Context) {
                         put("createdAt", a.createdAt)
                         put("updatedAt", a.updatedAt)
                         put("deleted", a.deleted)
+                        put("format", a.format)
                     }
                 )
             }
