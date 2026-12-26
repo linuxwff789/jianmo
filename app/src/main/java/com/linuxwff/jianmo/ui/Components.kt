@@ -32,6 +32,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -51,18 +55,23 @@ fun RoundButton(
     containerColor: Color? = null,
 ) {
     val colors = LocalAppColors.current
+    val desc = contentDescription
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
             .background(containerColor ?: colors.card)
             .border(1.dp, colors.border.copy(alpha = 0.6f), CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics {
+                if (desc != null) this.contentDescription = desc
+                role = Role.Button
+            },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = contentDescription,
+            contentDescription = null,
             tint = (tint ?: colors.ink).copy(alpha = if (enabled) 1f else 0.35f),
             modifier = Modifier.size(22.dp),
         )

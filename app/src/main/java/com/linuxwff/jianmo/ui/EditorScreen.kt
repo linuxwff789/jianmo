@@ -76,6 +76,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -305,11 +309,16 @@ fun EditorScreen(
                 Text("简墨", fontSize = 15.sp, color = colors.ink)
             }
             Spacer(Modifier.weight(1f))
+            val modeDesc = if (format == "text") "Markdown" else "源码"
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(colors.accentSoft)
                     .clickable { switchFormat() }
+                    .semantics {
+                        contentDescription = modeDesc
+                        role = Role.Button
+                    }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Text(
@@ -488,6 +497,7 @@ private fun ToolbarSurface(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    description: String? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = LocalAppColors.current
@@ -496,7 +506,11 @@ private fun ToolbarSurface(
             .size(40.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(if (active) colors.accentSoft else Color.Transparent)
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics {
+                if (description != null) contentDescription = description
+                role = Role.Button
+            },
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -504,7 +518,7 @@ private fun ToolbarSurface(
 @Composable
 private fun ToolbarTextButton(text: String, active: Boolean, onClick: () -> Unit) {
     val colors = LocalAppColors.current
-    ToolbarSurface(active = active, onClick = onClick) {
+    ToolbarSurface(active = active, onClick = onClick, description = text) {
         Text(text = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (active) colors.accent else colors.ink)
     }
 }
@@ -518,10 +532,10 @@ private fun ToolbarIconButton(
     onClick: () -> Unit,
 ) {
     val colors = LocalAppColors.current
-    ToolbarSurface(active = active, onClick = onClick, enabled = enabled) {
+    ToolbarSurface(active = active, onClick = onClick, enabled = enabled, description = description) {
         Icon(
             imageVector = icon,
-            contentDescription = description,
+            contentDescription = null,
             tint = (if (active) colors.accent else colors.ink).copy(alpha = if (enabled) 1f else 0.3f),
             modifier = Modifier.size(20.dp),
         )

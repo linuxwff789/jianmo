@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -57,6 +58,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -65,6 +67,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -320,6 +324,7 @@ private fun InlineField(
         value = tfv,
         onValueChange = { nv ->
             if (readOnly) return@BasicTextField
+            if (state.activeId != block.id) state.clearPendingStyle()
             state.activeId = block.id
             val newText = nv.text
             if (newText == block.text) {
@@ -327,7 +332,7 @@ private fun InlineField(
                 state.selection = nv.selection
                 return@BasicTextField
             }
-            val newMarks = adjustMarksOnEdit(block.text, block.marks, newText)
+            val newMarks = state.marksAfterEdit(block, newText)
             val nl = newText.indexOf('\n')
             if (nl >= 0) {
                 if (block.text.isBlank() && (block.kind == BlockKind.BULLET || block.kind == BlockKind.ORDERED ||
@@ -370,6 +375,7 @@ private fun InlineField(
             .bringIntoViewRequester(bring)
             .onFocusChanged {
                 if (it.isFocused) {
+                    if (state.activeId != block.id) state.clearPendingStyle()
                     state.activeId = block.id
                     state.selection = tfv.selection
                 }
@@ -523,6 +529,17 @@ private fun FormulaBlock(
 }
 
 @Composable
+private fun TableActionButton(label: String, color: Color, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+        modifier = Modifier.semantics { contentDescription = label },
+    ) {
+        Text(label, fontSize = 11.sp, color = color)
+    }
+}
+
+@Composable
 private fun TableBlock(
     state: MarkdownEditorState,
     block: MdBlock,
@@ -535,6 +552,20 @@ private fun TableBlock(
     val cursor = state.tableCursor?.takeIf { it.blockId == block.id }
     val anchorRow = (cursor?.row ?: 0).coerceIn(0, rows.size - 1)
     val anchorCol = (cursor?.col ?: 0).coerceIn(0, cols - 1)
+    val heights = remember(block.id) { mutableStateMapOf<Pair<Int, Int>, Int>() }
+    val density = LocalDensity.current
+    val cellFontSize = (fontSize - 2f).coerceAtLeast(10f)
+    val cellLineHeight = cellFontSize * 1.4f
+    val minTextHeightPx = with(density) { cellLineHeight.sp.toPx() }.toInt()
+    var maxTextHeightPx = minTextHeightPx
+    for (r in 0 until rows.size) {
+        for (c in 0 until cols) {
+            val h = heights[r to c] ?: 0
+            if (h > maxTextHeightPx) maxTextHeightPx = h
+        }
+    }
+    val cellHeight = with(density) { maxTextHeightPx.toDp() } + 12.dp
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -550,9 +581,10 @@ private fun TableBlock(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = cellHeight)
                                 .background(if (focusedCell) colors.accentSoft else Color.Transparent)
                                 .border(1.dp, colors.border)
-                                .padding(4.dp),
+                                .padding(horizontal = 6.dp, vertical = 5.dp),
                         ) {
                             BasicTextField(
                                 value = cell,
@@ -561,13 +593,22 @@ private fun TableBlock(
                                     if (!readOnly) state.updateTableCell(block.id, r, c, it)
                                 },
                                 readOnly = readOnly,
-                                singleLine = true,
+                                singleLine = false,
                                 textStyle = TextStyle(
-                                    fontSize = (fontSize - 2).sp,
+                                    fontSize = cellFontSize.sp,
+                                    lineHeight = cellLineHeight.sp,
                                     color = colors.ink,
                                     fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
                                 ),
                                 cursorBrush = SolidColor(colors.accent),
+                                onTextLayout = { result ->
+                                    val measured = if (result.layoutInput.text.length == 0) {
+                                        minTextHeightPx
+                                    } else {
+                                        maxOf(result.size.height, minTextHeightPx)
+                                    }
+                                    if (heights[r to c] != measured) heights[r to c] = measured
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .onFocusChanged { if (it.isFocused) state.focusTableCell(block.id, r, c) },
@@ -586,29 +627,15 @@ private fun TableBlock(
                         color = colors.secondary,
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
-                    TextButton(onClick = { state.insertTableRow(block.id, anchorRow, above = true) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                        Text("↑插行", fontSize = 11.sp, color = colors.secondary)
-                    }
-                    TextButton(onClick = { state.insertTableRow(block.id, anchorRow, above = false) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                        Text("↓插行", fontSize = 11.sp, color = colors.secondary)
-                    }
-                    TextButton(onClick = { state.insertTableCol(block.id, anchorCol, left = true) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                        Text("←插列", fontSize = 11.sp, color = colors.secondary)
-                    }
-                    TextButton(onClick = { state.insertTableCol(block.id, anchorCol, left = false) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                        Text("→插列", fontSize = 11.sp, color = colors.secondary)
-                    }
+                    TableActionButton("↑插行", colors.secondary) { state.insertTableRow(block.id, anchorRow, above = true) }
+                    TableActionButton("↓插行", colors.secondary) { state.insertTableRow(block.id, anchorRow, above = false) }
+                    TableActionButton("←插列", colors.secondary) { state.insertTableCol(block.id, anchorCol, left = true) }
+                    TableActionButton("→插列", colors.secondary) { state.insertTableCol(block.id, anchorCol, left = false) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { state.deleteTableRow(block.id, anchorRow) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                        Text("删当前行", fontSize = 11.sp, color = colors.secondary)
-                    }
-                    TextButton(onClick = { state.deleteTableCol(block.id, anchorCol) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                        Text("删当前列", fontSize = 11.sp, color = colors.secondary)
-                    }
-                    TextButton(onClick = { state.removeBlock(block.id) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                        Text("删除表格", fontSize = 11.sp, color = colors.accent)
-                    }
+                    TableActionButton("删当前行", colors.secondary) { state.deleteTableRow(block.id, anchorRow) }
+                    TableActionButton("删当前列", colors.secondary) { state.deleteTableCol(block.id, anchorCol) }
+                    TableActionButton("删除表格", colors.accent) { state.removeBlock(block.id) }
                 }
             }
         }

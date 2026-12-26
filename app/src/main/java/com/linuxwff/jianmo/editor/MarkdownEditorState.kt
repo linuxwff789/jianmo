@@ -83,6 +83,15 @@ private fun hasAnyStyle(m: Mark): Boolean = m.bold || m.italic || m.strike || m.
 
 data class TableCursor(val blockId: String, val row: Int, val col: Int)
 
+data class PendingStyle(
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val strike: Boolean = false,
+    val code: Boolean = false,
+) {
+    fun isEmpty(): Boolean = !bold && !italic && !strike && !code
+}
+
 class MarkdownEditorState(initial: List<MdBlock>) {
     val blocks = mutableStateListOf<MdBlock>().also { it.addAll(if (initial.isEmpty()) listOf(MdBlock()) else initial) }
     var version by mutableIntStateOf(0)
@@ -90,6 +99,7 @@ class MarkdownEditorState(initial: List<MdBlock>) {
     var selection by mutableStateOf(TextRange.Zero)
     var requestFocusId by mutableStateOf<String?>(null)
     var tableCursor by mutableStateOf<TableCursor?>(null)
+    var pendingStyle by mutableStateOf(PendingStyle())
 
     private val undoStack = ArrayDeque<List<MdBlock>>()
     private val redoStack = ArrayDeque<List<MdBlock>>()
@@ -257,14 +267,86 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         return mergeMarks(out)
     }
 
+    private fun wordRangeAt(text: String, caret: Int): IntRange? {
+        if (text.isEmpty()) return null
+        fun isWordChar(c: Char): Boolean = c.isLetterOrDigit() || c == '_'
+        val pos = caret.coerceIn(0, text.length)
+        var start = pos
+        if (start > 0 && isWordChar(text[start - 1])) start--
+        while (start > 0 && isWordChar(text[start - 1])) start--
+        var end = pos
+        while (end < text.length && isWordChar(text[end])) end++
+        if (end <= start) return null
+        return start until end
+    }
+
+    private fun togglePending(style: InlineStyle) {
+        pendingStyle = when (style) {
+            InlineStyle.BOLD -> pendingStyle.copy(bold = !pendingStyle.bold)
+            InlineStyle.ITALIC -> pendingStyle.copy(italic = !pendingStyle.italic)
+            InlineStyle.STRIKE -> pendingStyle.copy(strike = !pendingStyle.strike)
+            InlineStyle.CODE -> pendingStyle.copy(code = !pendingStyle.code)
+        }
+    }
+
+    private fun pendingFlag(style: InlineStyle): Boolean = when (style) {
+        InlineStyle.BOLD -> pendingStyle.bold
+        InlineStyle.ITALIC -> pendingStyle.italic
+        InlineStyle.STRIKE -> pendingStyle.strike
+        InlineStyle.CODE -> pendingStyle.code
+    }
+
+    fun clearPendingStyle() {
+        if (!pendingStyle.isEmpty()) pendingStyle = PendingStyle()
+    }
+
     fun toggleInline(style: InlineStyle) {
         val b = activeBlock() ?: return
         if (!b.isTextual) return
-        val range = selectionRange(b) ?: return
-        val active = isStyleCovered(b, style, range)
-        val marks = modifyMarks(b, range.first, range.last + 1) { m -> setFlag(m, style, !active) }
-        updateBlock(b.copy(marks = marks), forceUndo = true)
+        val range = selectionRange(b)
+        if (range != null) {
+            val active = isStyleCovered(b, style, range)
+            val marks = modifyMarks(b, range.first, range.last + 1) { m -> setFlag(m, style, !active) }
+            updateBlock(b.copy(marks = marks), forceUndo = true)
+            pendingStyle = PendingStyle()
+            requestFocusId = b.id
+            return
+        }
+        val caret = selection.min.coerceIn(0, b.text.length)
+        val word = wordRangeAt(b.text, caret)
+        if (word != null) {
+            val active = isStyleCovered(b, style, word)
+            val marks = modifyMarks(b, word.first, word.last + 1) { m -> setFlag(m, style, !active) }
+            updateBlock(b.copy(marks = marks), forceUndo = true)
+            pendingStyle = PendingStyle()
+        } else {
+            togglePending(style)
+        }
         requestFocusId = b.id
+    }
+
+    fun marksAfterEdit(block: MdBlock, newText: String): List<Mark> {
+        val adjusted = adjustMarksOnEdit(block.text, block.marks, newText)
+        val p = pendingStyle
+        if (p.isEmpty() || newText.length <= block.text.length) return adjusted
+        val old = block.text
+        val minLen = minOf(old.length, newText.length)
+        var prefix = 0
+        while (prefix < minLen && old[prefix] == newText[prefix]) prefix++
+        var suffix = 0
+        while (suffix < minLen - prefix && old[old.length - 1 - suffix] == newText[newText.length - 1 - suffix]) suffix++
+        val from = prefix.coerceIn(0, newText.length)
+        val to = (newText.length - suffix).coerceIn(from, newText.length)
+        if (to <= from) return adjusted
+        val tmp = block.copy(text = newText, marks = adjusted)
+        return modifyMarks(tmp, from, to) { m ->
+            m.copy(
+                bold = m.bold || p.bold,
+                italic = m.italic || p.italic,
+                strike = m.strike || p.strike,
+                code = m.code || p.code,
+            )
+        }
     }
 
     fun applyLink(url: String) {
@@ -274,6 +356,7 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         val clean = url.trim()
         val marks = modifyMarks(b, range.first, range.last + 1) { m -> m.copy(link = clean.ifEmpty { null }) }
         updateBlock(b.copy(marks = marks), forceUndo = true)
+        pendingStyle = PendingStyle()
         requestFocusId = b.id
     }
 
@@ -321,6 +404,14 @@ class MarkdownEditorState(initial: List<MdBlock>) {
     fun isStyleActive(style: InlineStyle): Boolean {
         val b = activeBlock() ?: return false
         if (!b.isTextual) return false
+        if (selection.collapsed) {
+            if (pendingFlag(style)) return true
+            val s = selection.min.coerceIn(0, b.text.length)
+            val k = if (s < b.text.length) s else s - 1
+            if (k < 0) return false
+            val m = b.marks.firstOrNull { it.start <= k && it.end > k } ?: return false
+            return markFlag(m, style)
+        }
         val s = selection.min.coerceIn(0, b.text.length)
         val e = selection.max.coerceIn(0, b.text.length)
         return s < e && isStyleCovered(b, style, s until e)
