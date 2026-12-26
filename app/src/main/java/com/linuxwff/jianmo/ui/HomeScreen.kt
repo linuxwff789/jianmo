@@ -397,6 +397,7 @@ private fun EditorContent(
                     fontSize = app.prefs.fontSize.sp,
                     lineHeight = (app.prefs.fontSize * 1.7f).sp,
                     color = colors.ink,
+                    fontFamily = EditorFontFamily,
                 ),
                 cursorBrush = SolidColor(colors.accent),
             )
@@ -568,6 +569,8 @@ private fun FormatToolbar(
                     "标题 2" to HeadingStyle.H2,
                     "标题 3" to HeadingStyle.H3,
                     "标题 4" to HeadingStyle.H4,
+                    "标题 5" to HeadingStyle.H5,
+                    "标题 6" to HeadingStyle.H6,
                 ).forEach { (label, style) ->
                     DropdownMenuItem(
                         text = { Text(label) },

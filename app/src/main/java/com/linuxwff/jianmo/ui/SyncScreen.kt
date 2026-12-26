@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -186,6 +187,19 @@ fun SyncScreen(app: AppState) {
                             fontSize = 13.sp,
                             color = if (testResult == "连接成功") colors.accent else Color(0xFFFF3B30),
                         )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    TextButton(
+                        onClick = {
+                            url = ""
+                            user = ""
+                            password = ""
+                            testResult = ""
+                            app.prefs.setWebDav("", "", "")
+                            app.toast("已清空 WebDAV 配置")
+                        },
+                    ) {
+                        Text("清空配置", color = colors.secondary, fontSize = 13.sp)
                     }
                 }
             }

@@ -57,7 +57,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.2.0",
+                    title = "简墨 v0.3.0",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -163,7 +163,7 @@ fun SettingsScreen(app: AppState) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.2.0 · Compose Rich Editor 1.3.0（Apache-2.0）",
+                    subtitle = "0.3.0 · Compose Rich Editor 1.3.0（Apache-2.0）· LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }

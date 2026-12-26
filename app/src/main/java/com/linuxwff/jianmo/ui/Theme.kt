@@ -11,6 +11,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import com.linuxwff.jianmo.R
 import androidx.core.view.WindowCompat
 
 data class AppColors(
@@ -94,3 +97,7 @@ fun JianMoTheme(themeMode: String, content: @Composable () -> Unit) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }
+
+val EditorFontFamily = FontFamily(
+    Font(R.font.lxgw_wenkai_lite, weight = androidx.compose.ui.text.font.FontWeight.Normal),
+)
