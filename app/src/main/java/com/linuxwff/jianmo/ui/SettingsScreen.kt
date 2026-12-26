@@ -95,17 +95,17 @@ fun SettingsScreen(app: AppState) {
                         TagButton(
                             label = "跟随系统",
                             selected = app.prefs.themeMode == "system",
-                            onClick = { app.prefs.setThemeMode("system") },
+                            onClick = { app.prefs.themeMode = ("system") },
                         )
                         TagButton(
                             label = "浅色",
                             selected = app.prefs.themeMode == "light",
-                            onClick = { app.prefs.setThemeMode("light") },
+                            onClick = { app.prefs.themeMode = ("light") },
                         )
                         TagButton(
                             label = "深色",
                             selected = app.prefs.themeMode == "dark",
-                            onClick = { app.prefs.setThemeMode("dark") },
+                            onClick = { app.prefs.themeMode = ("dark") },
                         )
                     }
                 }
@@ -129,7 +129,7 @@ fun SettingsScreen(app: AppState) {
                     }
                     Slider(
                         value = app.prefs.fontSize,
-                        onValueChange = { app.prefs.setFontSize(it) },
+                        onValueChange = { app.prefs.fontSize = (it) },
                         valueRange = 13f..26f,
                         steps = 12,
                         colors = SliderDefaults.colors(
@@ -147,7 +147,7 @@ fun SettingsScreen(app: AppState) {
                     title = "复制正文时在段落间加空行",
                     subtitle = "复制正文内容时在段落之间插入空行",
                     checked = app.prefs.copyAddBlankLine,
-                    onCheckedChange = { app.prefs.setCopyAddBlankLine(it) },
+                    onCheckedChange = { app.prefs.copyAddBlankLine = (it) },
                 )
                 CardDivider()
                 SettingSwitchRow(
@@ -155,7 +155,7 @@ fun SettingsScreen(app: AppState) {
                     subtitle = "编辑后自动同步到 WebDAV（需先配置服务器）",
                     icon = Icons.Outlined.Sync,
                     checked = app.prefs.autoSync,
-                    onCheckedChange = { app.prefs.setAutoSync(it) },
+                    onCheckedChange = { app.prefs.autoSync = (it) },
                 )
             }
 

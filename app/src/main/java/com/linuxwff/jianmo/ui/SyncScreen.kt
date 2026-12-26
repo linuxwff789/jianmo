@@ -128,7 +128,7 @@ fun SyncScreen(app: AppState) {
                     title = "自动同步",
                     subtitle = "编辑保存后延迟 4 秒自动同步",
                     checked = app.prefs.autoSync,
-                    onCheckedChange = { app.prefs.setAutoSync(it) },
+                    onCheckedChange = { app.prefs.autoSync = (it) },
                 )
             }
 
