@@ -1,10 +1,12 @@
 package com.linuxwff.jianmo.data
 
 import android.content.Context
+import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 
 class WorkspaceRepository(context: Context) {
     private val baseDir: File =
@@ -88,6 +90,44 @@ class WorkspaceRepository(context: Context) {
     }
 
     fun articleFile(id: String): File = File(articlesDir, "$id.md")
+
+    fun resolve(path: String): File {
+        if (path.isBlank()) return File(baseDir, "images")
+        val f = File(path)
+        return if (f.isAbsolute) f else File(baseDir, path)
+    }
+
+    fun importImage(context: Context, uri: Uri): String? {
+        return try {
+            val mime = context.contentResolver.getType(uri).orEmpty()
+            val ext = when {
+                mime.contains("png") -> "png"
+                mime.contains("webp") -> "webp"
+                mime.contains("gif") -> "gif"
+                mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
+                else -> "png"
+            }
+            val name = "img-${UUID.randomUUID()}.$ext"
+            val target = File(imagesDir, name)
+            imagesDir.mkdirs()
+            val tmp = File(imagesDir, "$name.tmp")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tmp).use { out ->
+                    input.copyTo(out)
+                    out.flush()
+                    try { out.fd.sync() } catch (_: Throwable) {}
+                }
+            } ?: return null
+            if (target.exists()) target.delete()
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            "images/$name"
+        } catch (_: Throwable) {
+            null
+        }
+    }
 
     fun loadSyncBase(): MutableMap<String, String> {
         val map = mutableMapOf<String, String>()

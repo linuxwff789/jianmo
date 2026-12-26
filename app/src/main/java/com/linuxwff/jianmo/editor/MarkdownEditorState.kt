@@ -1,0 +1,368 @@
+package com.linuxwff.jianmo.editor
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+
+enum class InlineStyle { BOLD, ITALIC, STRIKE, CODE }
+
+fun adjustMarksOnEdit(oldText: String, oldMarks: List<Mark>, newText: String): List<Mark> {
+    val oldLen = oldText.length
+    val newLen = newText.length
+    if (oldText == newText) return oldMarks
+    val minLen = minOf(oldLen, newLen)
+    var prefix = 0
+    while (prefix < minLen && oldText[prefix] == newText[prefix]) prefix++
+    val maxSuffix = minOf(oldLen - prefix, newLen - prefix)
+    var suffix = 0
+    while (suffix < maxSuffix && oldText[oldLen - 1 - suffix] == newText[newLen - 1 - suffix]) suffix++
+    val delStart = prefix
+    val delEnd = oldLen - suffix
+
+    fun mapPos(pos: Int): Int = when {
+        pos <= delStart -> pos
+        pos >= delEnd -> pos + (newLen - oldLen)
+        else -> delStart
+    }
+
+    val out = mutableListOf<Mark>()
+    for (m in oldMarks) {
+        val ns = mapPos(m.start.coerceIn(0, oldLen)).coerceIn(0, newLen)
+        val ne = mapPos(m.end.coerceIn(0, oldLen)).coerceIn(0, newLen)
+        if (ne > ns) out.add(m.copy(start = ns, end = ne))
+    }
+    return mergeMarks(out)
+}
+
+fun clipShiftMarks(marks: List<Mark>, from: Int, to: Int, shift: Int): List<Mark> {
+    val out = mutableListOf<Mark>()
+    for (m in marks) {
+        val s = maxOf(m.start, from)
+        val e = minOf(m.end, to)
+        if (e > s) out.add(m.copy(start = s - from + shift, end = e - from + shift))
+    }
+    return mergeMarks(out)
+}
+
+fun mergeMarks(marks: List<Mark>): List<Mark> {
+    if (marks.size <= 1) return marks
+    val sorted = marks.sortedBy { it.start }
+    val out = mutableListOf<Mark>()
+    for (m in sorted) {
+        if (m.end <= m.start) continue
+        val last = out.lastOrNull()
+        if (last != null && last.end == m.start && last.bold == m.bold && last.italic == m.italic &&
+            last.strike == m.strike && last.code == m.code && last.link == m.link
+        ) {
+            out[out.size - 1] = last.copy(end = m.end)
+        } else {
+            out.add(m)
+        }
+    }
+    return out
+}
+
+private fun markFlag(m: Mark, style: InlineStyle): Boolean = when (style) {
+    InlineStyle.BOLD -> m.bold
+    InlineStyle.ITALIC -> m.italic
+    InlineStyle.STRIKE -> m.strike
+    InlineStyle.CODE -> m.code
+}
+
+private fun setFlag(m: Mark, style: InlineStyle, value: Boolean): Mark = when (style) {
+    InlineStyle.BOLD -> m.copy(bold = value)
+    InlineStyle.ITALIC -> m.copy(italic = value)
+    InlineStyle.STRIKE -> m.copy(strike = value)
+    InlineStyle.CODE -> m.copy(code = value)
+}
+
+private fun hasAnyStyle(m: Mark): Boolean = m.bold || m.italic || m.strike || m.code || m.link != null
+
+class MarkdownEditorState(initial: List<MdBlock>) {
+    val blocks = mutableStateListOf<MdBlock>().also { it.addAll(if (initial.isEmpty()) listOf(MdBlock()) else initial) }
+    var version by mutableIntStateOf(0)
+    var activeId by mutableStateOf<String?>(null)
+    var selection by mutableStateOf(TextRange.Zero)
+    var requestFocusId by mutableStateOf<String?>(null)
+
+    private val undoStack = ArrayDeque<List<MdBlock>>()
+    private val redoStack = ArrayDeque<List<MdBlock>>()
+    private var lastPushAt = 0L
+    private var lastPushBlockId: String? = null
+
+    private fun pushUndo(blockId: String?, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && blockId != null && blockId == lastPushBlockId && now - lastPushAt < 800) {
+            lastPushAt = now
+            return
+        }
+        undoStack.addLast(blocks.toList())
+        if (undoStack.size > 80) undoStack.removeFirst()
+        redoStack.clear()
+        lastPushBlockId = blockId
+        lastPushAt = now
+    }
+
+    fun canUndo(): Boolean = undoStack.isNotEmpty()
+    fun canRedo(): Boolean = redoStack.isNotEmpty()
+
+    fun undo() {
+        val prev = undoStack.removeLastOrNull() ?: return
+        redoStack.addLast(blocks.toList())
+        blocks.clear(); blocks.addAll(prev)
+        version++
+        lastPushBlockId = null
+        ensureActive()
+    }
+
+    fun redo() {
+        val next = redoStack.removeLastOrNull() ?: return
+        undoStack.addLast(blocks.toList())
+        blocks.clear(); blocks.addAll(next)
+        version++
+        lastPushBlockId = null
+        ensureActive()
+    }
+
+    private fun ensureActive() {
+        if (activeId == null || blocks.none { it.id == activeId }) {
+            activeId = blocks.firstOrNull()?.id
+        }
+    }
+
+    fun activeBlock(): MdBlock? = activeId?.let { id -> blocks.firstOrNull { it.id == id } }
+
+    fun updateBlock(block: MdBlock, forceUndo: Boolean = false) {
+        val idx = blocks.indexOfFirst { it.id == block.id }
+        if (idx < 0) return
+        if (blocks[idx] == block) return
+        pushUndo(block.id, forceUndo)
+        blocks[idx] = block
+        version++
+    }
+
+    fun replaceAndInsertAfter(id: String, updated: MdBlock, after: MdBlock) {
+        pushUndo(null, true)
+        val idx = blocks.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        blocks[idx] = updated
+        blocks.add(idx + 1, after)
+        version++
+        activeId = after.id
+        if (after.isTextual) requestFocusId = after.id
+        selection = TextRange.Zero
+    }
+
+    fun insertAfterActive(block: MdBlock) {
+        pushUndo(null, true)
+        val idx = blocks.indexOfFirst { it.id == activeId }
+        if (idx >= 0) blocks.add(idx + 1, block) else blocks.add(block)
+        version++
+        activeId = block.id
+        if (block.isTextual) requestFocusId = block.id
+        selection = TextRange.Zero
+    }
+
+    fun addParagraphAtEnd() {
+        val p = MdBlock()
+        pushUndo(null, true)
+        blocks.add(p)
+        version++
+        activeId = p.id
+        requestFocusId = p.id
+        selection = TextRange.Zero
+    }
+
+    fun removeBlock(id: String) {
+        val idx = blocks.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        pushUndo(null, true)
+        blocks.removeAt(idx)
+        if (blocks.isEmpty()) blocks.add(MdBlock())
+        version++
+        val prev = blocks.getOrNull((idx - 1).coerceAtLeast(0))
+        activeId = prev?.id
+        if (prev != null && prev.isTextual) requestFocusId = prev.id
+    }
+
+    fun setBlockKind(kind: BlockKind, level: Int = 1) {
+        val b = activeBlock() ?: return
+        val new = when (kind) {
+            BlockKind.HEADING -> b.copy(kind = BlockKind.HEADING, level = level.coerceIn(1, 6), indent = 0, checked = false)
+            BlockKind.BULLET, BlockKind.ORDERED, BlockKind.TASK, BlockKind.QUOTE -> {
+                if (b.kind == kind && (kind == BlockKind.BULLET || kind == BlockKind.ORDERED || kind == BlockKind.TASK || kind == BlockKind.QUOTE)) {
+                    b.copy(kind = BlockKind.PARAGRAPH, indent = 0, checked = false)
+                } else {
+                    b.copy(kind = kind, indent = b.indent, checked = false)
+                }
+            }
+            BlockKind.CODE -> b.copy(kind = BlockKind.CODE, marks = emptyList())
+            BlockKind.PARAGRAPH -> b.copy(kind = BlockKind.PARAGRAPH, indent = 0, checked = false)
+            else -> b
+        }
+        if (new != b) updateBlock(new, forceUndo = true)
+    }
+
+    fun toggleTaskChecked(id: String) {
+        val b = blocks.firstOrNull { it.id == id } ?: return
+        updateBlock(b.copy(checked = !b.checked), forceUndo = true)
+    }
+
+    private fun selectionRange(block: MdBlock): IntRange? {
+        val s = selection.min.coerceIn(0, block.text.length)
+        val e = selection.max.coerceIn(0, block.text.length)
+        if (s >= e) return null
+        return s until e
+    }
+
+    private fun isStyleCovered(block: MdBlock, style: InlineStyle, range: IntRange): Boolean {
+        var k = range.first
+        while (k <= range.last) {
+            val m = block.marks.firstOrNull { it.start <= k && it.end > k }
+            if (m == null || !markFlag(m, style)) return false
+            k = m.end
+        }
+        return true
+    }
+
+    private fun modifyMarks(block: MdBlock, from: Int, to: Int, transform: (Mark) -> Mark?): List<Mark> {
+        val n = block.text.length
+        val bounds = sortedSetOf(from.coerceIn(0, n), to.coerceIn(0, n))
+        for (m in block.marks) {
+            if (m.start in 0..n) bounds.add(m.start)
+            if (m.end in 0..n) bounds.add(m.end)
+        }
+        val sorted = bounds.toList()
+        val out = mutableListOf<Mark>()
+        for (i in 0 until sorted.size - 1) {
+            val a = sorted[i]
+            val b = sorted[i + 1]
+            if (b <= a) continue
+            val cur = block.marks.firstOrNull { it.start <= a && it.end >= b }
+            val base = (cur ?: Mark(a, b)).copy(start = a, end = b)
+            val inside = a >= from && b <= to
+            val next = if (inside) transform(base) else base
+            if (next != null && hasAnyStyle(next)) out.add(next)
+        }
+        return mergeMarks(out)
+    }
+
+    fun toggleInline(style: InlineStyle) {
+        val b = activeBlock() ?: return
+        if (!b.isTextual) return
+        val range = selectionRange(b) ?: return
+        val active = isStyleCovered(b, style, range)
+        val marks = modifyMarks(b, range.first, range.last + 1) { m -> setFlag(m, style, !active) }
+        updateBlock(b.copy(marks = marks), forceUndo = true)
+    }
+
+    fun applyLink(url: String) {
+        val b = activeBlock() ?: return
+        if (!b.isTextual) return
+        val range = selectionRange(b) ?: return
+        val clean = url.trim()
+        val marks = modifyMarks(b, range.first, range.last + 1) { m -> m.copy(link = clean.ifEmpty { null }) }
+        updateBlock(b.copy(marks = marks), forceUndo = true)
+    }
+
+    fun insertTextWithLink(text: String, url: String) {
+        val b = activeBlock() ?: return
+        if (!b.isTextual) return
+        if (b.text.isEmpty() && text.isNotEmpty()) {
+            val mark = Mark(0, text.length, link = url.ifEmpty { null })
+            updateBlock(b.copy(text = text, marks = if (url.isNotEmpty()) listOf(mark) else emptyList()), forceUndo = true)
+            selection = TextRange(text.length)
+            return
+        }
+        val range = selectionRange(b)
+        if (range != null) {
+            applyLink(url)
+            return
+        }
+        if (text.isEmpty()) return
+        val s = selection.min.coerceIn(0, b.text.length)
+        val e = selection.max.coerceIn(0, b.text.length)
+        val newText = b.text.substring(0, s) + text + b.text.substring(e)
+        val adjusted = adjustMarksOnEdit(b.text, b.marks, newText)
+        val withLink = modifyMarks(b.copy(text = newText, marks = adjusted), s, s + text.length) { m ->
+            m.copy(link = url.ifEmpty { null })
+        }
+        updateBlock(b.copy(text = newText, marks = withLink), forceUndo = true)
+        selection = TextRange(s + text.length)
+    }
+
+    fun removeLink() {
+        val b = activeBlock() ?: return
+        if (!b.isTextual) return
+        val marks = b.marks.map { it.copy(link = null) }
+        updateBlock(b.copy(marks = marks), forceUndo = true)
+    }
+
+    fun clearAllMarks() {
+        val b = activeBlock() ?: return
+        if (!b.isTextual) return
+        updateBlock(b.copy(marks = emptyList()), forceUndo = true)
+    }
+
+    fun isStyleActive(style: InlineStyle): Boolean {
+        val b = activeBlock() ?: return false
+        if (!b.isTextual) return false
+        val s = selection.min.coerceIn(0, b.text.length)
+        val e = selection.max.coerceIn(0, b.text.length)
+        return s < e && isStyleCovered(b, style, s until e)
+    }
+
+    fun isLinkActive(): Boolean {
+        val b = activeBlock() ?: return false
+        val s = selection.min.coerceIn(0, b.text.length)
+        return b.marks.any { it.link != null && it.start <= s && it.end > s }
+    }
+
+    fun updateTableCell(blockId: String, row: Int, col: Int, value: String) {
+        val b = blocks.firstOrNull { it.id == blockId } ?: return
+        val rows = b.rows.mapIndexed { ri, cells ->
+            if (ri != row) cells else cells.mapIndexed { ci, cell -> if (ci == col) value else cell }
+        }.toMutableList()
+        if (rows.isEmpty()) return
+        val maxCols = rows.maxOf { it.size }.coerceAtLeast(col + 1)
+        val normalized = rows.map { if (it.size < maxCols) it + List(maxCols - it.size) { "" } else it }
+        val newBlock = b.copy(rows = normalized)
+        blocks[blocks.indexOfFirst { it.id == blockId }] = newBlock
+        version++
+    }
+
+    fun addTableRow(blockId: String) {
+        val b = blocks.firstOrNull { it.id == blockId } ?: return
+        val cols = (b.rows.maxOfOrNull { it.size } ?: 2).coerceAtLeast(1)
+        val newBlock = b.copy(rows = b.rows + listOf(List(cols) { "" }))
+        updateBlock(newBlock, forceUndo = true)
+    }
+
+    fun removeTableRow(blockId: String) {
+        val b = blocks.firstOrNull { it.id == blockId } ?: return
+        if (b.rows.size <= 1) return
+        updateBlock(b.copy(rows = b.rows.dropLast(1)), forceUndo = true)
+    }
+
+    fun addTableCol(blockId: String) {
+        val b = blocks.firstOrNull { it.id == blockId } ?: return
+        val rows = if (b.rows.isEmpty()) listOf(listOf("", "")) else b.rows.map { it + "" }
+        updateBlock(b.copy(rows = rows), forceUndo = true)
+    }
+
+    fun removeTableCol(blockId: String) {
+        val b = blocks.firstOrNull { it.id == blockId } ?: return
+        val cols = b.rows.maxOfOrNull { it.size } ?: 0
+        if (cols <= 1) return
+        updateBlock(b.copy(rows = b.rows.map { it.dropLast(1) }), forceUndo = true)
+    }
+
+    fun toMarkdown(): String = serializeMarkdown(blocks)
+
+    fun plainText(): String = blocksPlainText(blocks)
+
+    fun wordCount(): Int = plainText().count { !it.isWhitespace() }
+}

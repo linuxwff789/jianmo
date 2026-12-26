@@ -14,8 +14,8 @@ android {
         applicationId = "com.linuxwff.jianmo"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     signingConfigs {
@@ -64,9 +64,7 @@ android {
 }
 
 dependencies {
-    implementation("com.mohamedrejeb.richeditor:richeditor-compose:1.3.0")
-
-    implementation("org.jetbrains.compose.runtime:runtime:1.12.1")
+        implementation("org.jetbrains.compose.runtime:runtime:1.12.1")
     implementation("org.jetbrains.compose.foundation:foundation:1.12.1")
     implementation("org.jetbrains.compose.ui:ui:1.12.1")
     implementation("org.jetbrains.compose.material:material:1.12.1")

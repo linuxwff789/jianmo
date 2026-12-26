@@ -1,0 +1,459 @@
+package com.linuxwff.jianmo.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FormatBold
+import androidx.compose.material.icons.outlined.FormatItalic
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.FormatListNumbered
+import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.Functions
+import androidx.compose.material.icons.outlined.HorizontalRule
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Redo
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.StrikethroughS
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Undo
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.linuxwff.jianmo.AppScreen
+import com.linuxwff.jianmo.AppState
+import com.linuxwff.jianmo.editor.BlockKind
+import com.linuxwff.jianmo.editor.InlineStyle
+import com.linuxwff.jianmo.editor.MarkdownEditorState
+import com.linuxwff.jianmo.editor.MdBlock
+import com.linuxwff.jianmo.editor.parseMarkdown
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun EditorScreen(
+    app: AppState,
+    articleId: String,
+    onOpenDrawer: () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    val initialMeta = remember(articleId) { app.articles.firstOrNull { it.id == articleId } }
+    val initialBody = remember(articleId) { app.repo.readBody(articleId) }
+    val editorState = remember(articleId) {
+        MarkdownEditorState(parseMarkdown(initialBody)).also { it.activeId = it.blocks.firstOrNull()?.id }
+    }
+    val scope = rememberCoroutineScope()
+
+    var title by remember(articleId) { mutableStateOf(initialMeta?.title ?: "") }
+    var editing by remember(articleId) { mutableStateOf(true) }
+    var showMore by remember { mutableStateOf(false) }
+    var showLinkDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var linkUrl by remember { mutableStateOf("") }
+    var linkText by remember { mutableStateOf("") }
+
+    val baselineRef = remember(articleId) { arrayOf<String?>(null) }
+    LaunchedEffect(editorState) {
+        baselineRef[0] = editorState.toMarkdown()
+        var first = true
+        snapshotFlow { editorState.version }.collectLatest {
+            if (first) {
+                first = false
+                return@collectLatest
+            }
+            delay(700)
+            val md = editorState.toMarkdown()
+            if (md != baselineRef[0]) {
+                baselineRef[0] = md
+                app.saveBody(articleId, md)
+            }
+        }
+    }
+    DisposableEffect(editorState) {
+        app.currentMarkdownProvider = { editorState.toMarkdown() }
+        onDispose {
+            val md = editorState.toMarkdown()
+            if (md != baselineRef[0]) {
+                baselineRef[0] = md
+                app.saveBody(articleId, md)
+            }
+            if (app.currentId == articleId) app.currentMarkdownProvider = null
+        }
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val path = withContext(Dispatchers.IO) { app.repo.importImage(app.appContext, uri) }
+                if (path != null) {
+                    editorState.insertAfterActive(MdBlock(kind = BlockKind.IMAGE, imagePath = path, alt = ""))
+                } else {
+                    app.toast("导入图片失败")
+                }
+            }
+        }
+    }
+
+    val wordCount = editorState.wordCount()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.paper)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RoundButton(onClick = onOpenDrawer, icon = Icons.Outlined.Menu, contentDescription = "篇章")
+            BasicTextField(
+                value = title,
+                onValueChange = {
+                    title = it
+                    app.updateTitle(articleId, it)
+                },
+                singleLine = true,
+                textStyle = TextStyle(
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink,
+                    textAlign = TextAlign.Center,
+                ),
+                cursorBrush = SolidColor(colors.accent),
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                decorationBox = { inner ->
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        if (title.isEmpty()) {
+                            Text("标题", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.secondary.copy(alpha = 0.55f))
+                        }
+                        inner()
+                    }
+                },
+            )
+            Box {
+                RoundButton(onClick = { showMore = true }, icon = Icons.Outlined.MoreVert, contentDescription = "更多")
+                DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }, containerColor = colors.card) {
+                    DropdownMenuItem(
+                        text = { Text("复制标题") },
+                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
+                        onClick = { showMore = false; app.copyText("标题", title) },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(if (app.prefs.copyAddBlankLine) "复制正文内容（段落间加空行）" else "复制正文内容（不加空行）")
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
+                        onClick = { showMore = false; app.copyBodyText(editorState.plainText()) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("复制 Markdown 源码") },
+                        leadingIcon = { Icon(Icons.Outlined.Code, null) },
+                        onClick = { showMore = false; app.copyText("Markdown 源码", editorState.toMarkdown()) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("分享正文") },
+                        leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                        onClick = { showMore = false; app.shareText(title.ifBlank { "未命名" }, editorState.plainText()) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("删除文章") },
+                        leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+                        onClick = { showMore = false; showDeleteDialog = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("设置") },
+                        leadingIcon = { Icon(Icons.Outlined.Settings, null) },
+                        onClick = { showMore = false; app.screen = AppScreen.Settings },
+                    )
+                }
+            }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.End) {
+            LabelPill(text = wordCount.toString())
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            MarkdownEditor(
+                state = editorState,
+                readOnly = !editing,
+                fontSize = app.prefs.fontSize,
+                colors = colors,
+                fontFamily = EditorFontFamily,
+                resolveImage = { path -> app.repo.resolve(path) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        if (editing) {
+            FormatToolbar(
+                state = editorState,
+                colors = colors,
+                onPickImage = { imagePicker.launch("image/*") },
+                onLinkClick = {
+                    linkUrl = ""
+                    linkText = ""
+                    showLinkDialog = true
+                },
+            )
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.divider))
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(colors.card)
+                    .border(1.dp, colors.border.copy(alpha = 0.6f), RoundedCornerShape(50))
+                    .clickable { app.screen = AppScreen.Settings }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            ) {
+                Text("简墨", fontSize = 15.sp, color = colors.ink)
+            }
+            Spacer(Modifier.weight(1f))
+            RoundButton(
+                onClick = { editing = !editing },
+                icon = if (editing) Icons.Outlined.Visibility else Icons.Outlined.Edit,
+                contentDescription = if (editing) "预览" else "编辑",
+            )
+            Spacer(Modifier.width(8.dp))
+            RoundButton(onClick = { app.createArticle() }, icon = Icons.Outlined.Add, contentDescription = "创建新文章")
+        }
+    }
+
+    if (showLinkDialog) {
+        AlertDialog(
+            onDismissRequest = { showLinkDialog = false },
+            containerColor = colors.card,
+            title = { Text("插入链接") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlatField(
+                        value = linkText,
+                        onValueChange = { linkText = it },
+                        placeholder = "链接文字（有选中文本时可留空）",
+                    )
+                    FlatField(
+                        value = linkUrl,
+                        onValueChange = { linkUrl = it },
+                        placeholder = "https://",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val url = linkUrl.trim()
+                    val text = linkText.trim()
+                    if (url.isNotEmpty()) {
+                        editorState.insertTextWithLink(text.ifEmpty { url }, url)
+                    }
+                    showLinkDialog = false
+                }) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLinkDialog = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            containerColor = colors.card,
+            title = { Text("删除文章") },
+            text = { Text("确定删除《${title.ifBlank { "未命名" }}》吗？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteDialog = false
+                    app.deleteArticle(articleId)
+                }) { Text("删除", color = Color(0xFFFF3B30)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+private val EMPTY_MARKS = emptyList<com.linuxwff.jianmo.editor.Mark>()
+
+@Composable
+private fun FormatToolbar(
+    state: MarkdownEditorState,
+    colors: AppColors,
+    onPickImage: () -> Unit,
+    onLinkClick: () -> Unit,
+) {
+    val scrollState = rememberScrollState()
+    var headingMenu by remember { mutableStateOf(false) }
+    val active = state.activeBlock()
+    val headingLabel = if (active?.kind == BlockKind.HEADING) "H${active.level.coerceIn(1, 6)}" else "H"
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(scrollState)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            ToolbarTextButton(text = headingLabel, active = active?.kind == BlockKind.HEADING, onClick = { headingMenu = true })
+            DropdownMenu(expanded = headingMenu, onDismissRequest = { headingMenu = false }, containerColor = colors.card) {
+                DropdownMenuItem(text = { Text("正文") }, onClick = {
+                    headingMenu = false
+                    state.setBlockKind(BlockKind.PARAGRAPH)
+                })
+                for (level in 1..6) {
+                    DropdownMenuItem(text = { Text("标题 $level") }, onClick = {
+                        headingMenu = false
+                        state.setBlockKind(BlockKind.HEADING, level)
+                    })
+                }
+            }
+        }
+        ToolbarIconButton(Icons.Outlined.FormatBold, "粗体", state.isStyleActive(InlineStyle.BOLD)) { state.toggleInline(InlineStyle.BOLD) }
+        ToolbarIconButton(Icons.Outlined.FormatItalic, "斜体", state.isStyleActive(InlineStyle.ITALIC)) { state.toggleInline(InlineStyle.ITALIC) }
+        ToolbarIconButton(Icons.Outlined.StrikethroughS, "删除线", state.isStyleActive(InlineStyle.STRIKE)) { state.toggleInline(InlineStyle.STRIKE) }
+        ToolbarIconButton(Icons.Outlined.Code, "行内代码", state.isStyleActive(InlineStyle.CODE)) { state.toggleInline(InlineStyle.CODE) }
+        ToolbarIconButton(Icons.Outlined.FormatListBulleted, "无序列表", active?.kind == BlockKind.BULLET) {
+            state.setBlockKind(BlockKind.BULLET)
+        }
+        ToolbarIconButton(Icons.Outlined.FormatListNumbered, "有序列表", active?.kind == BlockKind.ORDERED) {
+            state.setBlockKind(BlockKind.ORDERED)
+        }
+        ToolbarIconButton(Icons.Outlined.CheckBoxOutlineBlank, "任务列表", active?.kind == BlockKind.TASK) {
+            state.setBlockKind(BlockKind.TASK)
+        }
+        ToolbarIconButton(Icons.Outlined.FormatQuote, "引用", active?.kind == BlockKind.QUOTE) {
+            state.setBlockKind(BlockKind.QUOTE)
+        }
+        ToolbarIconButton(Icons.Outlined.Terminal, "代码块", active?.kind == BlockKind.CODE) {
+            state.setBlockKind(BlockKind.CODE)
+        }
+        ToolbarIconButton(Icons.Outlined.TableChart, "表格", active?.kind == BlockKind.TABLE) {
+            state.insertAfterActive(MdBlock(kind = BlockKind.TABLE, rows = listOf(listOf("", ""), listOf("", ""))))
+        }
+        ToolbarIconButton(Icons.Outlined.HorizontalRule, "分割线", false) {
+            state.insertAfterActive(MdBlock(kind = BlockKind.DIVIDER))
+        }
+        ToolbarIconButton(Icons.Outlined.Functions, "公式", active?.kind == BlockKind.FORMULA) {
+            state.insertAfterActive(MdBlock(kind = BlockKind.FORMULA, text = ""))
+        }
+        ToolbarIconButton(Icons.Outlined.Image, "图片", false) { onPickImage() }
+        ToolbarIconButton(Icons.Outlined.Link, "链接", state.isLinkActive()) { onLinkClick() }
+        ToolbarIconButton(Icons.Outlined.Undo, "撤销", false, enabled = state.canUndo()) { state.undo() }
+        ToolbarIconButton(Icons.Outlined.Redo, "重做", false, enabled = state.canRedo()) { state.redo() }
+    }
+}
+
+@Composable
+private fun ToolbarSurface(
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (active) colors.accentSoft else Color.Transparent)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+private fun ToolbarTextButton(text: String, active: Boolean, onClick: () -> Unit) {
+    val colors = LocalAppColors.current
+    ToolbarSurface(active = active, onClick = onClick) {
+        Text(text = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (active) colors.accent else colors.ink)
+    }
+}
+
+@Composable
+private fun ToolbarIconButton(
+    icon: ImageVector,
+    description: String,
+    active: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    ToolbarSurface(active = active, onClick = onClick, enabled = enabled) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = (if (active) colors.accent else colors.ink).copy(alpha = if (enabled) 1f else 0.3f),
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
