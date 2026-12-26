@@ -1,0 +1,9 @@
+package com.linuxwff.jianmo.data
+
+data class ArticleMeta(
+    val id: String,
+    val title: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val deleted: Boolean = false,
+)

@@ -1,0 +1,140 @@
+package com.linuxwff.jianmo.data
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+
+class WorkspaceRepository(context: Context) {
+    private val baseDir: File =
+        File(context.getExternalFilesDir(null) ?: context.filesDir, "workspace").also { it.mkdirs() }
+    private val articlesDir: File = File(baseDir, "articles").also { it.mkdirs() }
+    private val imagesDir: File = File(baseDir, "images").also { it.mkdirs() }
+    private val libraryFile: File = File(baseDir, "library.json")
+    private val syncBaseFile: File = File(baseDir, ".sync.json")
+
+    fun workspacePath(): String = baseDir.absolutePath
+    fun articlesDir(): File = articlesDir
+    fun imagesDir(): File = imagesDir
+    fun libraryFile(): File = libraryFile
+    fun syncBaseFile(): File = syncBaseFile
+
+    fun loadLibrary(): MutableList<ArticleMeta> {
+        if (!libraryFile.exists()) return mutableListOf()
+        return try {
+            val root = JSONObject(libraryFile.readText())
+            val arr = root.optJSONArray("articles") ?: JSONArray()
+            val list = mutableListOf<ArticleMeta>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                list.add(
+                    ArticleMeta(
+                        id = o.getString("id"),
+                        title = o.optString("title", ""),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+                        deleted = o.optBoolean("deleted", false),
+                    )
+                )
+            }
+            list.sortedByDescending { it.updatedAt }.toMutableList()
+        } catch (_: Throwable) {
+            mutableListOf()
+        }
+    }
+
+    fun saveLibrary(articles: List<ArticleMeta>) {
+        try {
+            val root = JSONObject()
+            root.put("format", 1)
+            root.put("savedAt", System.currentTimeMillis())
+            val arr = JSONArray()
+            for (a in articles) {
+                arr.put(
+                    JSONObject().apply {
+                        put("id", a.id)
+                        put("title", a.title)
+                        put("createdAt", a.createdAt)
+                        put("updatedAt", a.updatedAt)
+                        put("deleted", a.deleted)
+                    }
+                )
+            }
+            root.put("articles", arr)
+            atomicWriteText(libraryFile, root.toString(2))
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun readBody(id: String): String {
+        val f = articleFile(id)
+        return try {
+            if (f.exists()) f.readText(Charsets.UTF_8) else ""
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    fun writeBody(id: String, markdown: String) {
+        atomicWriteText(articleFile(id), markdown)
+    }
+
+    fun deleteBodyFile(id: String) {
+        try {
+            articleFile(id).delete()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun articleFile(id: String): File = File(articlesDir, "$id.md")
+
+    fun loadSyncBase(): MutableMap<String, String> {
+        val map = mutableMapOf<String, String>()
+        if (!syncBaseFile.exists()) return map
+        return try {
+            val root = JSONObject(syncBaseFile.readText())
+            val entries = root.optJSONObject("entries") ?: return map
+            val keys = entries.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                map[k] = entries.optString(k, "")
+            }
+            map
+        } catch (_: Throwable) {
+            mutableMapOf()
+        }
+    }
+
+    fun saveSyncBase(entries: Map<String, String>) {
+        try {
+            val root = JSONObject()
+            val obj = JSONObject()
+            for ((k, v) in entries) obj.put(k, v)
+            root.put("entries", obj)
+            atomicWriteText(syncBaseFile, root.toString())
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun atomicWriteText(target: File, text: String) {
+        try {
+            target.parentFile?.mkdirs()
+            val tmp = File(target.parentFile, target.name + ".tmp")
+            FileOutputStream(tmp).use { out ->
+                out.write(text.toByteArray(Charsets.UTF_8))
+                out.flush()
+                try {
+                    out.fd.sync()
+                } catch (_: Throwable) {
+                }
+            }
+            if (target.exists()) target.delete()
+            if (!tmp.renameTo(target)) {
+                target.writeText(text, Charsets.UTF_8)
+                tmp.delete()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+}

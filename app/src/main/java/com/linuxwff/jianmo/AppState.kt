@@ -1,0 +1,271 @@
+package com.linuxwff.jianmo
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.linuxwff.jianmo.data.AppPreferences
+import com.linuxwff.jianmo.data.ArticleMeta
+import com.linuxwff.jianmo.data.WorkspaceRepository
+import com.linuxwff.jianmo.sync.SyncEngine
+import com.linuxwff.jianmo.sync.SyncException
+import com.linuxwff.jianmo.sync.SyncResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+enum class AppScreen { Home, Settings, Sync }
+
+class AppState(context: Context) {
+    val appContext: Context = context.applicationContext
+    val repo = WorkspaceRepository(appContext)
+    val prefs = AppPreferences(appContext)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val deviceLabel: String = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android" }
+
+    val articles = mutableStateListOf<ArticleMeta>()
+
+    var loaded by mutableStateOf(false)
+    var currentId by mutableStateOf<String?>(null)
+    var screen by mutableStateOf(AppScreen.Home)
+    var syncEpoch by mutableIntStateOf(0)
+    var syncRunning by mutableStateOf(false)
+    var currentMarkdownProvider: (() -> String?)? = null
+
+    private var librarySaveJob: Job? = null
+    private var autoSyncJob: Job? = null
+
+    val visibleArticles: List<ArticleMeta>
+        get() = articles.filter { !it.deleted }.sortedByDescending { it.updatedAt }
+
+    val currentArticle: ArticleMeta?
+        get() = currentId?.let { id -> articles.firstOrNull { it.id == id && !it.deleted } }
+
+    init {
+        scope.launch { initialLoad() }
+    }
+
+    private suspend fun initialLoad() {
+        val list = withContext(Dispatchers.IO) { repo.loadLibrary() }
+        articles.clear()
+        articles.addAll(list)
+        if (articles.none { !it.deleted }) {
+            createArticleInternal(title = "", select = true)
+        } else {
+            currentId = visibleArticles.firstOrNull()?.id
+        }
+        loaded = true
+    }
+
+    fun selectArticle(id: String) {
+        if (currentId == id) return
+        currentId = id
+    }
+
+    fun createArticle() {
+        createArticleInternal(title = "", select = true)
+    }
+
+    private fun createArticleInternal(title: String, select: Boolean) {
+        val now = System.currentTimeMillis()
+        val id = UUID.randomUUID().toString()
+        val meta = ArticleMeta(id = id, title = title, createdAt = now, updatedAt = now, deleted = false)
+        articles.add(meta)
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                repo.writeBody(id, "")
+                repo.saveLibrary(articles.toList())
+            }
+        }
+        if (select) currentId = id
+    }
+
+    fun updateTitle(id: String, title: String) {
+        val idx = articles.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        if (articles[idx].title == title) return
+        articles[idx] = articles[idx].copy(title = title, updatedAt = System.currentTimeMillis())
+        scheduleLibrarySave()
+        scheduleAutoSync()
+    }
+
+    fun saveBody(id: String, markdown: String) {
+        val idx = articles.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        if (articles[idx].deleted) return
+        articles[idx] = articles[idx].copy(updatedAt = System.currentTimeMillis())
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                repo.writeBody(id, markdown)
+            }
+            scheduleLibrarySave()
+            scheduleAutoSync()
+        }
+    }
+
+    fun deleteArticle(id: String) {
+        val idx = articles.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        val now = System.currentTimeMillis()
+        articles[idx] = articles[idx].copy(deleted = true, updatedAt = now)
+        if (currentId == id) {
+            val next = visibleArticles.firstOrNull()
+            if (next != null) {
+                currentId = next.id
+            } else {
+                createArticleInternal(title = "", select = true)
+            }
+        }
+        scheduleLibrarySave()
+        scheduleAutoSync()
+    }
+
+    private fun scheduleLibrarySave() {
+        librarySaveJob?.cancel()
+        librarySaveJob = scope.launch {
+            delay(350)
+            val snapshot = articles.toList()
+            withContext(Dispatchers.IO) {
+                repo.saveLibrary(snapshot)
+            }
+        }
+    }
+
+    private fun scheduleAutoSync() {
+        if (!prefs.autoSync) return
+        if (prefs.webdavUrl.isBlank()) return
+        autoSyncJob?.cancel()
+        autoSyncJob = scope.launch {
+            delay(4000)
+            startSync(manual = false)
+        }
+    }
+
+    fun flushCurrentBody() {
+        val id = currentId ?: return
+        val md = currentMarkdownProvider?.invoke() ?: return
+        val snapshot = articles.toList()
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                repo.writeBody(id, md)
+                repo.saveLibrary(snapshot)
+            }
+        }
+    }
+
+    fun copyText(label: String, text: String) {
+        try {
+            val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText(label, text))
+            toast("已复制$label")
+        } catch (_: Throwable) {
+            toast("复制失败")
+        }
+    }
+
+    fun copyBodyText(plainText: String) {
+        val text = if (prefs.copyAddBlankLine) addBlankLines(plainText) else plainText
+        copyText("正文内容", text)
+    }
+
+    fun toast(message: String) {
+        scope.launch {
+            Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun startSync(manual: Boolean = true) {
+        if (syncRunning) {
+            if (manual) toast("正在同步中…")
+            return
+        }
+        if (prefs.webdavUrl.isBlank()) {
+            if (manual) toast("请先在设置中填写 WebDAV 地址")
+            return
+        }
+        autoSyncJob?.cancel()
+        syncRunning = true
+        scope.launch {
+            val md = currentMarkdownProvider?.invoke()
+            val id = currentId
+            if (id != null && md != null) {
+                articles.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { idx ->
+                    articles[idx] = articles[idx].copy(updatedAt = System.currentTimeMillis())
+                }
+                withContext(Dispatchers.IO) {
+                    repo.writeBody(id, md)
+                    repo.saveLibrary(articles.toList())
+                }
+            } else {
+                val snapshot = articles.toList()
+                withContext(Dispatchers.IO) {
+                    repo.saveLibrary(snapshot)
+                }
+            }
+
+            val result: Result<SyncResult> = withContext(Dispatchers.IO) {
+                try {
+                    val engine = SyncEngine(repo, deviceLabel)
+                    Result.success(engine.sync(prefs.webdavUrl, prefs.webdavUser, prefs.webdavPassword))
+                } catch (t: Throwable) {
+                    Result.failure(t)
+                }
+            }
+
+            result.onSuccess { r ->
+                prefs.setLastSync(System.currentTimeMillis(), r.message)
+                val list = withContext(Dispatchers.IO) { repo.loadLibrary() }
+                articles.clear()
+                articles.addAll(list)
+                val active = currentId?.let { cid -> articles.firstOrNull { it.id == cid && !it.deleted } }
+                if (active == null) {
+                    val next = visibleArticles.firstOrNull()
+                    if (next != null) {
+                        currentId = next.id
+                    } else {
+                        createArticleInternal(title = "", select = true)
+                    }
+                }
+                if (r.downloaded > 0 || r.conflicts > 0) {
+                    syncEpoch++
+                }
+                if (manual) toast(r.message)
+            }.onFailure { t ->
+                val msg = when (t) {
+                    is SyncException -> t.message ?: "同步失败"
+                    else -> t.message ?: "同步失败"
+                }
+                prefs.setLastSync(System.currentTimeMillis(), "同步失败：$msg")
+                if (manual) toast("同步失败：$msg")
+            }
+            syncRunning = false
+        }
+    }
+
+    companion object {
+        fun addBlankLines(text: String): String {
+            val lines = text.lines()
+            if (lines.size <= 1) return text
+            val out = ArrayList<String>(lines.size * 2)
+            for (i in lines.indices) {
+                val line = lines[i]
+                out.add(line)
+                if (line.isNotBlank() && i < lines.lastIndex && lines[i + 1].isNotBlank()) {
+                    out.add("")
+                }
+            }
+            return out.joinToString("\n")
+        }
+    }
+}
