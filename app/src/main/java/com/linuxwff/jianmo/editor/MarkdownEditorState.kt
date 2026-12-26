@@ -203,7 +203,10 @@ class MarkdownEditorState(initial: List<MdBlock>) {
             BlockKind.PARAGRAPH -> b.copy(kind = BlockKind.PARAGRAPH, indent = 0, checked = false)
             else -> b
         }
-        if (new != b) updateBlock(new, forceUndo = true)
+        if (new != b) {
+            updateBlock(new, forceUndo = true)
+            requestFocusId = b.id
+        }
     }
 
     fun toggleTaskChecked(id: String) {
@@ -257,6 +260,7 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         val active = isStyleCovered(b, style, range)
         val marks = modifyMarks(b, range.first, range.last + 1) { m -> setFlag(m, style, !active) }
         updateBlock(b.copy(marks = marks), forceUndo = true)
+        requestFocusId = b.id
     }
 
     fun applyLink(url: String) {
@@ -266,6 +270,7 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         val clean = url.trim()
         val marks = modifyMarks(b, range.first, range.last + 1) { m -> m.copy(link = clean.ifEmpty { null }) }
         updateBlock(b.copy(marks = marks), forceUndo = true)
+        requestFocusId = b.id
     }
 
     fun insertTextWithLink(text: String, url: String) {
@@ -275,6 +280,7 @@ class MarkdownEditorState(initial: List<MdBlock>) {
             val mark = Mark(0, text.length, link = url.ifEmpty { null })
             updateBlock(b.copy(text = text, marks = if (url.isNotEmpty()) listOf(mark) else emptyList()), forceUndo = true)
             selection = TextRange(text.length)
+            requestFocusId = b.id
             return
         }
         val range = selectionRange(b)
@@ -292,6 +298,7 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         }
         updateBlock(b.copy(text = newText, marks = withLink), forceUndo = true)
         selection = TextRange(s + text.length)
+        requestFocusId = b.id
     }
 
     fun removeLink() {
