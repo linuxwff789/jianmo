@@ -17,6 +17,9 @@ class MainActivity : ComponentActivity() {
         // Developer convenience: prefill WebDAV settings from launch intent extras in debug builds.
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             val prefs = AppPreferences(applicationContext)
+            if (intent?.getBooleanExtra("jianmo_webdav_clear", false) == true) {
+                prefs.setWebDav("", "", "")
+            }
             val url = intent?.getStringExtra("jianmo_webdav_url")
             if (!url.isNullOrBlank()) {
                 prefs.setWebDav(
