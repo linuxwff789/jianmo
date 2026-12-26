@@ -18,8 +18,21 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        create("jianmo") {
+            storeFile = rootProject.file("keystore/jianmo.jks")
+            storePassword = "jianmo123456"
+            keyAlias = "jianmo"
+            keyPassword = "jianmo123456"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("jianmo")
+        }
         release {
+            signingConfig = signingConfigs.getByName("jianmo")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
