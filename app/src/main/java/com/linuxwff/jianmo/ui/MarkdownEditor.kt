@@ -221,7 +221,6 @@ private fun TextBlock(
         )
     }
 
-    val fieldModifier = Modifier.weight(1f)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -273,7 +272,7 @@ private fun TextBlock(
             textStyle = style,
             colors = colors,
             focusRequester = focusRequester,
-            modifier = fieldModifier,
+            modifier = Modifier.weight(1f),
         )
     }
 }
