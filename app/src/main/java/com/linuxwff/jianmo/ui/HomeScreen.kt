@@ -632,8 +632,9 @@ private fun ToolbarSurface(
             .background(if (active) colors.accentSoft else Color.Transparent)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
-        content = content,
-    )
+    ) {
+        content()
+    }
 }
 
 @Composable
