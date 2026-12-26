@@ -42,118 +42,130 @@ private class Flags(
     val c: Boolean = false,
 )
 
-fun parseInline(text: String): List<Mark> {
-    val n = text.length
-    if (n == 0) return emptyList()
-    val bold = BooleanArray(n)
-    val italic = BooleanArray(n)
-    val strike = BooleanArray(n)
-    val code = BooleanArray(n)
-    val links = arrayOfNulls<String>(n)
+data class ParsedInline(val text: String, val marks: List<Mark>)
 
-    fun mark(s: Int, e: Int, f: Flags, link: String?) {
-        if (s >= e) return
-        for (k in s until e) {
-            if (f.b) bold[k] = true
-            if (f.i) italic[k] = true
-            if (f.s) strike[k] = true
-            if (f.c) code[k] = true
-            if (link != null) links[k] = link
-        }
+private const val FLAG_BOLD = 1
+private const val FLAG_ITALIC = 2
+private const val FLAG_STRIKE = 4
+private const val FLAG_CODE = 8
+
+fun parseInline(raw: String): ParsedInline {
+    if (raw.isEmpty()) return ParsedInline("", emptyList())
+    val out = StringBuilder()
+    val flagsList = ArrayList<Int>()
+    val linkList = ArrayList<String?>()
+
+    fun appendChar(c: Char, flags: Int, link: String?) {
+        out.append(c)
+        flagsList.add(flags)
+        linkList.add(link)
     }
 
-    fun parseRange(s: Int, e: Int, f: Flags, link: String?) {
+    fun appendText(text: String, flags: Int, link: String?) {
+        for (ch in text) appendChar(ch, flags, link)
+    }
+
+    fun parseRange(s: Int, e: Int, flags: Int, link: String?) {
         var i = s
         while (i < e) {
-            val c = text[i]
+            val c = raw[i]
             if (c == '\\' && i + 1 < e) {
+                appendChar(raw[i + 1], flags, link)
                 i += 2
                 continue
             }
             if (c == '`') {
-                val j = text.indexOf('`', i + 1)
-                if (j in (i + 1) until e) {
-                    val nf = Flags(f.b, f.i, f.s, true)
-                    mark(i + 1, j, nf, link)
+                var j = i + 1
+                while (j < e && raw[j] != '`') j++
+                if (j < e) {
+                    appendText(raw.substring(i + 1, j), flags or FLAG_CODE, link)
                     i = j + 1
                     continue
                 }
             }
             if (c == '[') {
-                val close = text.indexOf("](", i + 1)
+                val close = raw.indexOf("](", i + 1)
                 if (close in (i + 1) until e) {
-                    val end = text.indexOf(')', close + 2)
+                    val end = raw.indexOf(')', close + 2)
                     if (end in (close + 2) until e) {
-                        val url = text.substring(close + 2, end).trim()
-                        mark(i + 1, close, f, url)
-                        parseRange(i + 1, close, f, url)
+                        val url = raw.substring(close + 2, end).trim()
+                        parseRange(i + 1, close, flags, url)
                         i = end + 1
                         continue
                     }
                 }
             }
-            if (text.startsWith("***", i)) {
-                val j = text.indexOf("***", i + 3)
+            if (raw.startsWith("***", i)) {
+                val j = raw.indexOf("***", i + 3)
                 if (j in (i + 3) until e) {
-                    val nf = Flags(true, true, f.s, f.c)
-                    mark(i + 3, j, nf, link)
-                    parseRange(i + 3, j, nf, link)
+                    parseRange(i + 3, j, flags or FLAG_BOLD or FLAG_ITALIC, link)
                     i = j + 3
                     continue
                 }
             }
-            if (text.startsWith("**", i)) {
-                val j = text.indexOf("**", i + 2)
+            if (raw.startsWith("**", i)) {
+                val j = raw.indexOf("**", i + 2)
                 if (j in (i + 2) until e) {
-                    val nf = Flags(true, f.i, f.s, f.c)
-                    mark(i + 2, j, nf, link)
-                    parseRange(i + 2, j, nf, link)
+                    parseRange(i + 2, j, flags or FLAG_BOLD, link)
                     i = j + 2
                     continue
                 }
             }
-            if (text.startsWith("~~", i)) {
-                val j = text.indexOf("~~", i + 2)
+            if (raw.startsWith("~~", i)) {
+                val j = raw.indexOf("~~", i + 2)
                 if (j in (i + 2) until e) {
-                    val nf = Flags(f.b, f.i, true, f.c)
-                    mark(i + 2, j, nf, link)
-                    parseRange(i + 2, j, nf, link)
+                    parseRange(i + 2, j, flags or FLAG_STRIKE, link)
                     i = j + 2
                     continue
                 }
             }
-            if (c == '*') {
-                val j = text.indexOf('*', i + 1)
-                if (j in (i + 1) until e) {
-                    val nf = Flags(f.b, true, f.s, f.c)
-                    mark(i + 1, j, nf, link)
-                    parseRange(i + 1, j, nf, link)
-                    i = j + 1
+            if (c == '*' && (i + 1 >= e || raw[i + 1] != '*')) {
+                var j = i + 1
+                var close = -1
+                while (j < e) {
+                    if (raw[j] == '\\' && j + 1 < e) {
+                        j += 2
+                        continue
+                    }
+                    if (raw[j] == '*') {
+                        val prevStar = j > i + 1 && raw[j - 1] == '*'
+                        val nextStar = j + 1 < e && raw[j + 1] == '*'
+                        if (!prevStar && !nextStar) {
+                            close = j
+                            break
+                        }
+                    }
+                    j++
+                }
+                if (close in (i + 1) until e) {
+                    parseRange(i + 1, close, flags or FLAG_ITALIC, link)
+                    i = close + 1
                     continue
                 }
             }
+            appendChar(c, flags, link)
             i++
         }
     }
 
-    parseRange(0, n, Flags(), null)
+    parseRange(0, raw.length, 0, null)
 
-    val out = mutableListOf<Mark>()
-    var k = 0
-    while (k < n) {
-        val b = bold[k]; val it = italic[k]; val st = strike[k]; val co = code[k]; val lk = links[k]
-        if (!b && !it && !st && !co && lk == null) {
-            k++
+    val marks = mutableListOf<Mark>()
+    val n = out.length
+    var i = 0
+    while (i < n) {
+        val f = flagsList[i]
+        val lk = linkList[i]
+        if (f == 0 && lk == null) {
+            i++
             continue
         }
-        var m = k + 1
-        while (m < n && bold[m] == b && italic[m] == it && strike[m] == st && code[m] == co && links[m] == lk) {
-            m++
-        }
-        out.add(Mark(k, m, b, it, st, co, lk))
-        k = m
+        var j = i + 1
+        while (j < n && flagsList[j] == f && linkList[j] == lk) j++
+        marks.add(Mark(i, j, (f and FLAG_BOLD) != 0, (f and FLAG_ITALIC) != 0, (f and FLAG_STRIKE) != 0, (f and FLAG_CODE) != 0, lk))
+        i = j
     }
-    return out
+    return ParsedInline(out.toString(), marks)
 }
 
 fun encodeInline(text: String, marks: List<Mark>): String {
@@ -210,8 +222,10 @@ fun encodeInline(text: String, marks: List<Mark>): String {
             if (wc) { sb.append('`'); curC = true }
         }
         val ch = text[i]
-        if (!curC && ch in "\\*_~`[]") {
-            sb.append('\\')
+        if (!curC) {
+            val escape = ch == '\\' || ch == '`' || ch == '*' || ch == '[' || ch == ']' ||
+                (ch == '~' && ((i + 1 < n && text[i + 1] == '~') || (i > 0 && text[i - 1] == '~')))
+            if (escape) sb.append('\\')
         }
         sb.append(ch)
     }
@@ -258,8 +272,8 @@ fun parseMarkdown(md: String): MutableList<MdBlock> {
 
     fun flushPara() {
         if (para.isNotEmpty()) {
-            val text = para.joinToString("\n")
-            out.add(MdBlock(kind = BlockKind.PARAGRAPH, text = text, marks = parseInline(text)))
+            val inline = parseInline(para.joinToString("\n"))
+            out.add(MdBlock(kind = BlockKind.PARAGRAPH, text = inline.text, marks = inline.marks))
             para.clear()
         }
     }
@@ -322,22 +336,22 @@ fun parseMarkdown(md: String): MutableList<MdBlock> {
         val h = Regex("^(#{1,6})\\s+(.*)$").find(line)
         if (h != null) {
             flushPara()
-            val text = h.groupValues[2]
-            out.add(MdBlock(kind = BlockKind.HEADING, level = h.groupValues[1].length, text = text, marks = parseInline(text)))
+            val inline = parseInline(h.groupValues[2])
+            out.add(MdBlock(kind = BlockKind.HEADING, level = h.groupValues[1].length, text = inline.text, marks = inline.marks))
             i++
             continue
         }
         val task = Regex("^([ \\t]*)[-*+]\\s+\\[([ xX])\\]\\s+(.*)$").find(line)
         if (task != null) {
             flushPara()
-            val text = task.groupValues[3]
+            val inline = parseInline(task.groupValues[3])
             out.add(
                 MdBlock(
                     kind = BlockKind.TASK,
                     indent = indentLevel(task.groupValues[1]),
                     checked = task.groupValues[2].equals("x", ignoreCase = true),
-                    text = text,
-                    marks = parseInline(text),
+                    text = inline.text,
+                    marks = inline.marks,
                 )
             )
             i++
@@ -346,24 +360,24 @@ fun parseMarkdown(md: String): MutableList<MdBlock> {
         val bullet = Regex("^([ \\t]*)[-*+]\\s+(.*)$").find(line)
         if (bullet != null) {
             flushPara()
-            val text = bullet.groupValues[2]
-            out.add(MdBlock(kind = BlockKind.BULLET, indent = indentLevel(bullet.groupValues[1]), text = text, marks = parseInline(text)))
+            val inline = parseInline(bullet.groupValues[2])
+            out.add(MdBlock(kind = BlockKind.BULLET, indent = indentLevel(bullet.groupValues[1]), text = inline.text, marks = inline.marks))
             i++
             continue
         }
         val ordered = Regex("^([ \\t]*)\\d+\\.\\s+(.*)$").find(line)
         if (ordered != null) {
             flushPara()
-            val text = ordered.groupValues[2]
-            out.add(MdBlock(kind = BlockKind.ORDERED, indent = indentLevel(ordered.groupValues[1]), text = text, marks = parseInline(text)))
+            val inline = parseInline(ordered.groupValues[2])
+            out.add(MdBlock(kind = BlockKind.ORDERED, indent = indentLevel(ordered.groupValues[1]), text = inline.text, marks = inline.marks))
             i++
             continue
         }
         val quote = Regex("^\\s*>\\s?(.*)$").find(line)
         if (quote != null) {
             flushPara()
-            val text = quote.groupValues[1]
-            out.add(MdBlock(kind = BlockKind.QUOTE, text = text, marks = parseInline(text)))
+            val inline = parseInline(quote.groupValues[1])
+            out.add(MdBlock(kind = BlockKind.QUOTE, text = inline.text, marks = inline.marks))
             i++
             continue
         }
@@ -380,6 +394,13 @@ fun parseMarkdown(md: String): MutableList<MdBlock> {
     flushPara()
     return out
 }
+
+private val BLOCK_START_PATTERN = Regex("^(#{1,6}\\s|>|[-*+]\\s|\\d+\\.\\s|---|\\*\\*\\*|___|```|\\$\\$|!\\[)")
+
+private fun escapeParagraphLines(encoded: String): String =
+    encoded.split("\n").joinToString("\n") { line ->
+        if (BLOCK_START_PATTERN.containsMatchIn(line)) "\\" + line else line
+    }
 
 fun serializeMarkdown(blocks: List<MdBlock>): String {
     val sb = StringBuilder()
@@ -399,7 +420,7 @@ fun serializeMarkdown(blocks: List<MdBlock>): String {
             sb.append(if (compact) "\n" else "\n\n")
         }
         when (b.kind) {
-            BlockKind.PARAGRAPH -> sb.append(encodeInline(b.text, b.marks))
+            BlockKind.PARAGRAPH -> sb.append(escapeParagraphLines(encodeInline(b.text, b.marks)))
             BlockKind.HEADING -> sb.append("#".repeat(b.level.coerceIn(1, 6))).append(' ').append(encodeInline(b.text, b.marks))
             BlockKind.BULLET -> sb.append("  ".repeat(b.indent)).append("- ").append(encodeInline(b.text, b.marks))
             BlockKind.ORDERED -> {

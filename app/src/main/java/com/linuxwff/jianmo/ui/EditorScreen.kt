@@ -118,7 +118,6 @@ fun EditorScreen(
     var showMore by remember { mutableStateOf(false) }
     var showLinkDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var showSourceDialog by remember { mutableStateOf(false) }
     var linkUrl by remember { mutableStateOf("") }
     var linkText by remember { mutableStateOf("") }
 
@@ -181,7 +180,6 @@ fun EditorScreen(
 
     val wordCount = if (format == "text") textBody.count { !it.isWhitespace() } else editorState.wordCount()
     val currentPlainText = if (format == "text") textBody else editorState.plainText()
-    val currentSourceText = if (format == "text") textBody else editorState.toMarkdown()
 
     Column(
         modifier = Modifier
@@ -232,11 +230,6 @@ fun EditorScreen(
                         },
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                         onClick = { showMore = false; app.copyBodyText(currentPlainText) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("显示 Markdown 源码") },
-                        leadingIcon = { Icon(Icons.Outlined.Code, null) },
-                        onClick = { showMore = false; showSourceDialog = true },
                     )
                     DropdownMenuItem(
                         text = { Text("分享正文") },
@@ -320,7 +313,7 @@ fun EditorScreen(
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Text(
-                    text = if (format == "text") "Markdown" else "文本",
+                    text = if (format == "text") "Markdown" else "源码",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.accent,
@@ -369,35 +362,6 @@ fun EditorScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showLinkDialog = false }) { Text("取消") }
-            },
-        )
-    }
-
-    if (showSourceDialog) {
-        AlertDialog(
-            onDismissRequest = { showSourceDialog = false },
-            containerColor = colors.card,
-            title = { Text("Markdown 源码") },
-            text = {
-                SelectionContainer {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 400.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        Text(
-                            text = currentSourceText.ifEmpty { "（空）" },
-                            fontSize = 13.sp,
-                            lineHeight = 20.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = colors.ink,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSourceDialog = false }) { Text("关闭") }
             },
         )
     }
