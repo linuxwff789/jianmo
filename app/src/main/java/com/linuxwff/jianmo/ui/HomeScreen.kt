@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Redo
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StrikethroughS
 import androidx.compose.material.icons.outlined.Undo
@@ -207,8 +210,12 @@ private fun EditorContent(
     var linkUrl by remember { mutableStateOf("") }
     var linkText by remember { mutableStateOf("") }
 
-    // Debounced autosave of Markdown source.
+    // Debounced autosave of Markdown source. Only save when the content really changed
+    // relative to the baseline (prevents load/reload from triggering spurious saves/syncs).
+    val baselineRef = remember(articleId) { arrayOf<String?>(null) }
+
     LaunchedEffect(state) {
+        baselineRef[0] = state.toMarkdown()
         var first = true
         snapshotFlow { state.annotatedString.text }
             .collectLatest {
@@ -217,14 +224,22 @@ private fun EditorContent(
                     return@collectLatest
                 }
                 delay(700)
-                app.saveBody(articleId, state.toMarkdown())
+                val md = state.toMarkdown()
+                if (md != baselineRef[0]) {
+                    baselineRef[0] = md
+                    app.saveBody(articleId, md)
+                }
             }
     }
 
     DisposableEffect(state) {
         app.currentMarkdownProvider = { state.toMarkdown() }
         onDispose {
-            app.saveBody(articleId, state.toMarkdown())
+            val md = state.toMarkdown()
+            if (md != baselineRef[0]) {
+                baselineRef[0] = md
+                app.saveBody(articleId, md)
+            }
             if (app.currentId == articleId) {
                 app.currentMarkdownProvider = null
             }
@@ -326,6 +341,14 @@ private fun EditorContent(
                         onClick = {
                             showMore = false
                             app.copyText("Markdown 源码", state.toMarkdown())
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("分享正文") },
+                        leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                        onClick = {
+                            showMore = false
+                            app.shareText(title.ifBlank { "未命名" }, state.toText())
                         },
                     )
                     DropdownMenuItem(
@@ -674,7 +697,9 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
     val colors = LocalAppColors.current
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
+    var showTrash by remember { mutableStateOf(false) }
     val summaries = remember { mutableStateMapOf<String, String>() }
+    val deleted = app.articles.filter { it.deleted }.sortedByDescending { it.updatedAt }
 
     LaunchedEffect(isOpen, app.articles.size, app.syncEpoch) {
         if (!isOpen) return@LaunchedEffect
@@ -763,6 +788,79 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                 Spacer(Modifier.height(16.dp))
             }
         }
+
+        if (deleted.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showTrash = true }
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Delete,
+                    contentDescription = null,
+                    tint = colors.secondary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "废纸篓 (${deleted.size})",
+                    fontSize = 14.sp,
+                    color = colors.secondary,
+                )
+            }
+        }
+    }
+
+    if (showTrash) {
+        AlertDialog(
+            onDismissRequest = { showTrash = false },
+            containerColor = colors.card,
+            title = { Text("废纸篓") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (deleted.isEmpty()) {
+                        Text("废纸篓是空的", color = colors.secondary, fontSize = 14.sp)
+                    }
+                    deleted.forEach { article ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = article.title.ifBlank { "<未命名>" },
+                                    fontSize = 15.sp,
+                                    color = colors.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "更新于 ${formatShortDate(article.updatedAt)}",
+                                    fontSize = 11.5.sp,
+                                    color = colors.secondary,
+                                )
+                            }
+                            TextButton(onClick = { app.restoreArticle(article.id) }) {
+                                Text("恢复")
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTrash = false }) {
+                    Text("关闭")
+                }
+            },
+        )
     }
 }
 

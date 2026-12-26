@@ -3,6 +3,7 @@ package com.linuxwff.jianmo
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.runtime.getValue
@@ -131,6 +132,29 @@ class AppState(context: Context) {
         scheduleAutoSync()
     }
 
+    fun restoreArticle(id: String) {
+        val idx = articles.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        articles[idx] = articles[idx].copy(deleted = false, updatedAt = System.currentTimeMillis())
+        if (currentArticle == null) currentId = id
+        scheduleLibrarySave()
+        scheduleAutoSync()
+    }
+
+    fun shareText(subject: String, text: String) {
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, text)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            appContext.startActivity(Intent.createChooser(send, "分享正文").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+            toast("没有可用的分享目标")
+        }
+    }
+
     private fun scheduleLibrarySave() {
         librarySaveJob?.cancel()
         librarySaveJob = scope.launch {
@@ -200,18 +224,19 @@ class AppState(context: Context) {
             val md = currentMarkdownProvider?.invoke()
             val id = currentId
             if (id != null && md != null) {
-                articles.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { idx ->
-                    articles[idx] = articles[idx].copy(updatedAt = System.currentTimeMillis())
+                val changed = withContext(Dispatchers.IO) { repo.readBody(id) != md }
+                if (changed) {
+                    articles.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { idx ->
+                        articles[idx] = articles[idx].copy(updatedAt = System.currentTimeMillis())
+                    }
+                    withContext(Dispatchers.IO) {
+                        repo.writeBody(id, md)
+                    }
                 }
-                withContext(Dispatchers.IO) {
-                    repo.writeBody(id, md)
-                    repo.saveLibrary(articles.toList())
-                }
-            } else {
-                val snapshot = articles.toList()
-                withContext(Dispatchers.IO) {
-                    repo.saveLibrary(snapshot)
-                }
+            }
+            val snapshot = articles.toList()
+            withContext(Dispatchers.IO) {
+                repo.saveLibrary(snapshot)
             }
 
             val result: Result<SyncResult> = withContext(Dispatchers.IO) {

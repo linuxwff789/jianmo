@@ -193,9 +193,6 @@ class SyncEngine(
                 }
             }
 
-            repo.saveLibrary(localMap.values.sortedByDescending { it.updatedAt })
-            repo.saveSyncBase(baseMap)
-
             val newManifest = SyncManifest(
                 entries = remoteMap,
                 generatedAt = System.currentTimeMillis(),
@@ -209,6 +206,10 @@ class SyncEngine(
             if (manifestPutCode !in 200..299) {
                 throw SyncException("上传 manifest 失败（HTTP $manifestPutCode）")
             }
+
+            // Persist local bookkeeping only after the remote manifest is safely updated.
+            repo.saveLibrary(localMap.values.sortedByDescending { it.updatedAt })
+            repo.saveSyncBase(baseMap)
 
             SyncResult(
                 uploaded = uploaded,
