@@ -535,80 +535,80 @@ private fun TableBlock(
     val cursor = state.tableCursor?.takeIf { it.blockId == block.id }
     val anchorRow = (cursor?.row ?: 0).coerceIn(0, rows.size - 1)
     val anchorCol = (cursor?.col ?: 0).coerceIn(0, cols - 1)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.5.dp, colors.border, RoundedCornerShape(8.dp)),
-    ) {
-        for (r in 0 until rows.size) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                for (c in 0 until cols) {
-                    val cell = rows[r].getOrElse(c) { "" }
-                    val focusedCell = cursor != null && cursor.row == r && cursor.col == c
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .background(if (focusedCell) colors.accentSoft else Color.Transparent)
-                            .border(1.dp, colors.border)
-                            .padding(4.dp),
-                    ) {
-                        BasicTextField(
-                            value = cell,
-                            onValueChange = {
-                                state.focusTableCell(block.id, r, c)
-                                if (!readOnly) state.updateTableCell(block.id, r, c, it)
-                            },
-                            readOnly = readOnly,
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                fontSize = (fontSize - 2).sp,
-                                color = colors.ink,
-                                fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
-                            ),
-                            cursorBrush = SolidColor(colors.accent),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .border(1.5.dp, colors.border, RoundedCornerShape(8.dp)),
+        ) {
+            for (r in 0 until rows.size) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    for (c in 0 until cols) {
+                        val cell = rows[r].getOrElse(c) { "" }
+                        val focusedCell = cursor != null && cursor.row == r && cursor.col == c
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .onFocusChanged { if (it.isFocused) state.focusTableCell(block.id, r, c) },
-                        )
+                                .weight(1f)
+                                .background(if (focusedCell) colors.accentSoft else Color.Transparent)
+                                .border(1.dp, colors.border)
+                                .padding(4.dp),
+                        ) {
+                            BasicTextField(
+                                value = cell,
+                                onValueChange = {
+                                    state.focusTableCell(block.id, r, c)
+                                    if (!readOnly) state.updateTableCell(block.id, r, c, it)
+                                },
+                                readOnly = readOnly,
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    fontSize = (fontSize - 2).sp,
+                                    color = colors.ink,
+                                    fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
+                                ),
+                                cursorBrush = SolidColor(colors.accent),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { if (it.isFocused) state.focusTableCell(block.id, r, c) },
+                            )
+                        }
                     }
                 }
             }
         }
         if (!readOnly) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "${anchorRow + 1}行${anchorCol + 1}列",
-                    fontSize = 10.sp,
-                    color = colors.secondary,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-                TextButton(onClick = { state.insertTableRow(block.id, anchorRow, above = true) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                    Text("↑插行", fontSize = 11.sp, color = colors.secondary)
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${anchorRow + 1}行${anchorCol + 1}列",
+                        fontSize = 10.sp,
+                        color = colors.secondary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    TextButton(onClick = { state.insertTableRow(block.id, anchorRow, above = true) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                        Text("↑插行", fontSize = 11.sp, color = colors.secondary)
+                    }
+                    TextButton(onClick = { state.insertTableRow(block.id, anchorRow, above = false) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                        Text("↓插行", fontSize = 11.sp, color = colors.secondary)
+                    }
+                    TextButton(onClick = { state.insertTableCol(block.id, anchorCol, left = true) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                        Text("←插列", fontSize = 11.sp, color = colors.secondary)
+                    }
+                    TextButton(onClick = { state.insertTableCol(block.id, anchorCol, left = false) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                        Text("→插列", fontSize = 11.sp, color = colors.secondary)
+                    }
                 }
-                TextButton(onClick = { state.insertTableRow(block.id, anchorRow, above = false) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                    Text("↓插行", fontSize = 11.sp, color = colors.secondary)
-                }
-                TextButton(onClick = { state.insertTableCol(block.id, anchorCol, left = true) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                    Text("←插列", fontSize = 11.sp, color = colors.secondary)
-                }
-                TextButton(onClick = { state.insertTableCol(block.id, anchorCol, left = false) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                    Text("→插列", fontSize = 11.sp, color = colors.secondary)
-                }
-                TextButton(onClick = { state.deleteTableRow(block.id, anchorRow) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                    Text("删行", fontSize = 11.sp, color = colors.secondary)
-                }
-                TextButton(onClick = { state.deleteTableCol(block.id, anchorCol) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                    Text("删列", fontSize = 11.sp, color = colors.secondary)
-                }
-                TextButton(onClick = { state.removeBlock(block.id) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                    Text("删表", fontSize = 11.sp, color = colors.accent)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { state.deleteTableRow(block.id, anchorRow) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                        Text("删当前行", fontSize = 11.sp, color = colors.secondary)
+                    }
+                    TextButton(onClick = { state.deleteTableCol(block.id, anchorCol) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                        Text("删当前列", fontSize = 11.sp, color = colors.secondary)
+                    }
+                    TextButton(onClick = { state.removeBlock(block.id) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                        Text("删除表格", fontSize = 11.sp, color = colors.accent)
+                    }
                 }
             }
         }
