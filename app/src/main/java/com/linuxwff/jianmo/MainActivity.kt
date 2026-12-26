@@ -1,9 +1,11 @@
 package com.linuxwff.jianmo
 
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.linuxwff.jianmo.data.AppPreferences
 import com.linuxwff.jianmo.ui.JianMoRoot
 
 class MainActivity : ComponentActivity() {
@@ -12,6 +14,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Developer convenience: prefill WebDAV settings from launch intent extras in debug builds.
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            val prefs = AppPreferences(applicationContext)
+            val url = intent?.getStringExtra("jianmo_webdav_url")
+            if (!url.isNullOrBlank()) {
+                prefs.setWebDav(
+                    url,
+                    intent?.getStringExtra("jianmo_webdav_user") ?: "",
+                    intent?.getStringExtra("jianmo_webdav_pass") ?: "",
+                )
+            }
+        }
         appState = AppState(applicationContext)
         setContent {
             JianMoRoot(appState)
