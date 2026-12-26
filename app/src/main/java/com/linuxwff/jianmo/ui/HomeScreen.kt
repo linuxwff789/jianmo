@@ -126,7 +126,7 @@ fun HomeScreen(app: AppState) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            DrawerContent(app) {
+            DrawerContent(app, isOpen = drawerState.isOpen) {
                 scope.launch { drawerState.close() }
             }
         },
@@ -670,18 +670,19 @@ private fun ToolbarIconButton(
 }
 
 @Composable
-private fun DrawerContent(app: AppState, onClose: () -> Unit) {
+private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
     val colors = LocalAppColors.current
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     val summaries = remember { mutableStateMapOf<String, String>() }
 
-    LaunchedEffect(app.articles.size, app.syncEpoch) {
-        val needed = app.visibleArticles.filter { it.id !in summaries }
-        if (needed.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(isOpen, app.articles.size, app.syncEpoch) {
+        if (!isOpen) return@LaunchedEffect
+        val snapshot = app.visibleArticles
         val loaded = withContext(Dispatchers.IO) {
-            needed.associate { it.id to makeSummary(app.repo.readBody(it.id)) }
+            snapshot.associate { it.id to makeSummary(app.repo.readBody(it.id)) }
         }
+        summaries.clear()
         summaries.putAll(loaded)
     }
 
