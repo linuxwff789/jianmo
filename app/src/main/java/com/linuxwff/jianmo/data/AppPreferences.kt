@@ -82,6 +82,22 @@ class AppPreferences(context: Context) {
             prefs.edit().putString(KEY_PAPER_STYLE, v).apply()
         }
 
+    private var _quickSnippets by mutableStateOf(prefs.getString(KEY_QUICK_SNIPPETS, "") ?: "")
+    var quickSnippets: String
+        get() = _quickSnippets
+        set(v) {
+            _quickSnippets = v
+            prefs.edit().putString(KEY_QUICK_SNIPPETS, v).apply()
+        }
+
+    private var _dailyGoal by mutableStateOf(prefs.getInt(KEY_DAILY_GOAL, 500))
+    var dailyGoal: Int
+        get() = _dailyGoal
+        set(v) {
+            _dailyGoal = v
+            prefs.edit().putInt(KEY_DAILY_GOAL, v).apply()
+        }
+
     private var _autoPair by mutableStateOf(prefs.getBoolean(KEY_AUTO_PAIR, true))
     var autoPair: Boolean
         get() = _autoPair
@@ -195,6 +211,8 @@ class AppPreferences(context: Context) {
         private const val KEY_WORD_COUNT_MODE = "word_count_mode"
         private const val KEY_AUTO_PAIR = "auto_pair"
         private const val KEY_PAPER_STYLE = "paper_style"
+        private const val KEY_QUICK_SNIPPETS = "quick_snippets"
+        private const val KEY_DAILY_GOAL = "daily_goal"
         private const val KEY_AUTO_DELETE = "auto_delete_symbols"
         private const val KEY_AUTO_SYNC = "auto_sync"
         private const val KEY_WEBDAV_URL = "webdav_url"

@@ -163,4 +163,6 @@ object MarkdownTools {
         val cleaned = title.trim().replace(Regex("[\\\\/:*?\"<>|\\n\\r]+"), "_").trim('_')
         return cleaned.take(40).ifBlank { "未命名" }
     }
+    fun parseQuickSnippets(raw: String): List<String> =
+        raw.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 }

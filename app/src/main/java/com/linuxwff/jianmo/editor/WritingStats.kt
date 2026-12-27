@@ -46,4 +46,18 @@ object WritingStats {
         }
         return result
     }
+
+    fun currentStreak(map: Map<String, Int>, timestamp: Long = System.currentTimeMillis()): Int {
+        val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
+        if ((map[fmt().format(cal.time)] ?: 0) <= 0) {
+            cal.add(Calendar.DAY_OF_YEAR, -1)
+            if ((map[fmt().format(cal.time)] ?: 0) <= 0) return 0
+        }
+        var streak = 0
+        while ((map[fmt().format(cal.time)] ?: 0) > 0) {
+            streak++
+            cal.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        return streak
+    }
 }

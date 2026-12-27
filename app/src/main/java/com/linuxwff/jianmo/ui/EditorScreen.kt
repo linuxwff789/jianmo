@@ -534,7 +534,10 @@ fun EditorScreen(
         }
 
         if (app.prefs.quickInputBar && canEdit) {
-            QuickInputBar(onInsert = { insertSnippet(it) })
+            QuickInputBar(
+                customSnippets = MarkdownTools.parseQuickSnippets(app.prefs.quickSnippets),
+                onInsert = { insertSnippet(it) },
+            )
         }
 
         Row(
@@ -751,9 +754,34 @@ fun EditorScreen(
             title = { Text("每日统计") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("今日字数：${WritingStats.todayWords(statsData, now)}", fontSize = 14.sp, color = colors.ink)
-                    Text("累计字数：${WritingStats.totalWords(statsData)}", fontSize = 14.sp, color = colors.ink)
-                    Text("写作天数：${WritingStats.activeDays(statsData)} 天", fontSize = 14.sp, color = colors.ink)
+                    val todayCount = WritingStats.todayWords(statsData, now)
+                    val goal = app.prefs.dailyGoal
+                    val streak = WritingStats.currentStreak(statsData, now)
+                    Text("今日字数：$todayCount", fontSize = 13.sp, color = colors.ink)
+                    Text("累计字数：${WritingStats.totalWords(statsData)}", fontSize = 13.sp, color = colors.ink)
+                    Text("写作天数：${WritingStats.activeDays(statsData)} 天", fontSize = 13.sp, color = colors.ink)
+                    Text("连续写作：$streak 天", fontSize = 13.sp, color = colors.ink)
+                    if (goal > 0) {
+                        val progress = (todayCount.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
+                        Text("今日目标：$todayCount / $goal 字", fontSize = 13.sp, color = colors.ink)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(colors.border),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progress)
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(colors.accent),
+                            )
+                        }
+                    } else {
+                        Text("今日目标：未设置", fontSize = 13.sp, color = colors.secondary)
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text("近 7 天", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.secondary)
                     WritingStats.recentDays(statsData, now, 7).reversed().forEach { (date, words) ->
@@ -815,10 +843,11 @@ fun EditorScreen(
 private val EMPTY_MARKS = emptyList<com.linuxwff.jianmo.editor.Mark>()
 
 @Composable
-private fun QuickInputBar(onInsert: (String) -> Unit) {
+private fun QuickInputBar(customSnippets: List<String>, onInsert: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -826,6 +855,10 @@ private fun QuickInputBar(onInsert: (String) -> Unit) {
         TagButton(label = "时间", selected = false, onClick = { onInsert(MarkdownTools.timeText()) })
         TagButton(label = "日期", selected = false, onClick = { onInsert(MarkdownTools.dateText()) })
         TagButton(label = "星期", selected = false, onClick = { onInsert(MarkdownTools.weekdayText()) })
+        customSnippets.forEach { snippet ->
+            val label = snippet.replace("\n", " ").let { if (it.length > 12) it.take(12) + "…" else it }
+            TagButton(label = label, selected = false, onClick = { onInsert(snippet) })
+        }
     }
 }
 

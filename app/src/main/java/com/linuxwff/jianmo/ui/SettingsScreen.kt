@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +56,8 @@ fun SettingsScreen(app: AppState) {
     var backups by remember { mutableStateOf<List<File>>(emptyList()) }
     var pendingRestore by remember { mutableStateOf<String?>(null) }
     var pendingDeleteBackup by remember { mutableStateOf<String?>(null) }
+    var showSnippetDialog by remember { mutableStateOf(false) }
+    var snippetDraft by remember { mutableStateOf("") }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) app.importFromUri(uri)
     }
@@ -80,7 +83,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.3.2.5",
+                    title = "简墨 v0.3.2.6",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -250,6 +253,28 @@ fun SettingsScreen(app: AppState) {
                 }
             }
 
+            SectionLabel("写作目标")
+            GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(text = "每日字数目标", fontSize = 16.sp, color = colors.ink)
+                    Spacer(Modifier.height(4.dp))
+                    Text(text = "用于每日统计中的目标进度显示", fontSize = 12.sp, color = colors.secondary)
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(0 to "关闭", 300 to "300 字", 500 to "500 字", 1000 to "1000 字", 2000 to "2000 字").forEach { (value, label) ->
+                            TagButton(
+                                label = label,
+                                selected = app.prefs.dailyGoal == value,
+                                onClick = { app.prefs.dailyGoal = value },
+                            )
+                        }
+                    }
+                }
+            }
+
             SectionLabel("编辑与复制")
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -285,6 +310,16 @@ fun SettingsScreen(app: AppState) {
                     onCheckedChange = { app.prefs.quickInputBar = it },
                 )
                 CardDivider()
+                SettingRow(
+                    title = "自定义快捷输入项",
+                    subtitle = "每行一个短语，显示在快捷输入栏中，点击即可插入",
+                    icon = Icons.Outlined.Edit,
+                    onClick = {
+                        snippetDraft = app.prefs.quickSnippets
+                        showSnippetDialog = true
+                    },
+                )
+                CardDivider()
                 SettingSwitchRow(
                     title = "复制正文时在段落间加空行",
                     subtitle = "复制正文内容时在段落之间插入空行",
@@ -305,11 +340,42 @@ fun SettingsScreen(app: AppState) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.3.2.5 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
+                    subtitle = "0.3.2.6 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }
         }
+    }
+
+    if (showSnippetDialog) {
+        AlertDialog(
+            onDismissRequest = { showSnippetDialog = false },
+            containerColor = colors.card,
+            title = { Text("自定义快捷输入项") },
+            text = {
+                Column {
+                    Text("每行一个快捷短语，保存后显示在编辑器快捷输入栏：", fontSize = 12.5.sp, color = colors.secondary)
+                    Spacer(Modifier.height(10.dp))
+                    FlatField(
+                        value = snippetDraft,
+                        onValueChange = { snippetDraft = it },
+                        placeholder = "例如：\n草稿\n——简墨",
+                        singleLine = false,
+                        modifier = Modifier.heightIn(min = 130.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    app.prefs.quickSnippets = snippetDraft
+                    showSnippetDialog = false
+                    app.toast("已保存快捷输入项")
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSnippetDialog = false }) { Text("取消") }
+            },
+        )
     }
 
     if (showBackups) {
