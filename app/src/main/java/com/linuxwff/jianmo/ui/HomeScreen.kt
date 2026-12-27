@@ -907,14 +907,28 @@ private fun DrawerItem(
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = article.title.ifBlank { "<未命名>" },
-                    fontSize = 16.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = article.title.ifBlank { "<未命名>" },
+                        fontSize = 16.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (article.format == "markdown") {
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(colors.accentSoft)
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        ) {
+                            Text("MD", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = colors.accent)
+                        }
+                    }
+                }
                 if (!compact && summary.isNotBlank()) {
                     Spacer(Modifier.height(3.dp))
                     Text(

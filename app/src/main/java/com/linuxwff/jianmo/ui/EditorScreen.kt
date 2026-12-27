@@ -118,6 +118,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linuxwff.jianmo.AppScreen
 import com.linuxwff.jianmo.AppState
+import com.linuxwff.jianmo.EditorPosition
 import com.linuxwff.jianmo.data.HistoryEntry
 import com.linuxwff.jianmo.data.RecoverEntry
 import com.linuxwff.jianmo.editor.BlockKind
