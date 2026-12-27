@@ -514,11 +514,6 @@ fun EditorScreen(
                         onClick = { showMore = false; app.copyBodyText(currentPlainText) },
                     )
                     DropdownMenuItem(
-                        text = { Text("复制标题 + 正文") },
-                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
-                        onClick = { showMore = false; app.copyTitleAndBody(title, currentPlainText) },
-                    )
-                    DropdownMenuItem(
                         text = { Text("导出长图") },
                         onClick = {
                             showMore = false
@@ -575,11 +570,6 @@ fun EditorScreen(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("双栏模式") },
-                        leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                        onClick = { showMore = false; showDualNeedsGlass = true },
-                    )
-                    DropdownMenuItem(
                         text = { Text("历史记录") },
                         leadingIcon = { Icon(Icons.Outlined.History, null) },
                         onClick = {
@@ -610,16 +600,6 @@ fun EditorScreen(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("年度回顾") },
-                        onClick = {
-                            showMore = false
-                            scope.launch {
-                                statsData = withContext(Dispatchers.IO) { app.repo.loadStats() }
-                                showYearStats = true
-                            }
-                        },
-                    )
-                    DropdownMenuItem(
                         text = { Text("分享正文") },
                         leadingIcon = { Icon(Icons.Outlined.Share, null) },
                         onClick = { showMore = false; app.shareText(title.ifBlank { "未命名" }, currentPlainText) },
@@ -639,17 +619,6 @@ fun EditorScreen(
                         text = { Text("删除文章") },
                         leadingIcon = { Icon(Icons.Outlined.Delete, null) },
                         onClick = { showMore = false; showDeleteDialog = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("写作缓存") },
-                        leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                        onClick = {
-                            showMore = false
-                            scope.launch {
-                                cacheInfo = withContext(Dispatchers.IO) { app.repo.readCache(articleId) }
-                                showWriteCache = true
-                            }
-                        },
                     )
                     DropdownMenuItem(
                         text = { Text("终极找回文章") },
