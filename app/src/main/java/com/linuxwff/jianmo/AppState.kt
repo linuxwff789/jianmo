@@ -4,7 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -109,6 +111,67 @@ class AppState(context: Context) {
         if (articles[idx].format == normalized) return
         articles[idx] = articles[idx].copy(format = normalized)
         scheduleLibrarySave()
+    }
+
+    fun importTextDocument(title: String, body: String) {
+        scope.launch {
+            var waited = 0
+            while (!loaded && waited < 5000) {
+                delay(30)
+                waited += 30
+            }
+            val now = System.currentTimeMillis()
+            val id = UUID.randomUUID().toString()
+            val cleanTitle = title.trim().ifBlank { "导入文章" }
+            val meta = ArticleMeta(id = id, title = cleanTitle, createdAt = now, updatedAt = now, deleted = false, format = "text")
+            articles.add(meta)
+            withContext(Dispatchers.IO) {
+                repo.writeBody(id, body)
+                if (body.isNotBlank()) repo.appendHistory(id, body)
+                repo.saveLibrary(articles.toList())
+            }
+            currentId = id
+            toast("已导入《$cleanTitle》")
+        }
+    }
+
+    fun importFromUri(uri: Uri) {
+        scope.launch {
+            try {
+                var displayName = "导入文章"
+                appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) {
+                            val full = cursor.getString(idx)
+                            if (!full.isNullOrBlank()) {
+                                displayName = full.substringBeforeLast('.').ifBlank { "导入文章" }
+                            }
+                        }
+                    }
+                }
+                val bytes = withContext(Dispatchers.IO) {
+                    val out = java.io.ByteArrayOutputStream()
+                    appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        val buf = ByteArray(8192)
+                        var total = 0
+                        val maxBytes = 5 * 1024 * 1024
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            if (total + n > maxBytes) break
+                            out.write(buf, 0, n)
+                            total += n
+                        }
+                    }
+                    out.toByteArray()
+                }
+                val text = String(bytes, Charsets.UTF_8)
+                importTextDocument(displayName, text)
+            } catch (_: Throwable) {
+                toast("导入失败")
+            }
+        }
     }
 
     fun setLocked(id: String, locked: Boolean) {

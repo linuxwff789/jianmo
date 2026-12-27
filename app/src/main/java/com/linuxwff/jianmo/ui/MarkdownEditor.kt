@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import com.linuxwff.jianmo.editor.BlockKind
 import com.linuxwff.jianmo.editor.Mark
 import com.linuxwff.jianmo.editor.MarkdownEditorState
+import com.linuxwff.jianmo.editor.MarkdownTools
 import com.linuxwff.jianmo.editor.MdBlock
 import com.linuxwff.jianmo.editor.adjustMarksOnEdit
 import com.linuxwff.jianmo.editor.clipShiftMarks
@@ -146,6 +147,8 @@ fun MarkdownEditor(
     paragraphSpacing: Float = 8f,
     horizontalMargin: Float = 18f,
     firstLineIndent: Boolean = false,
+    autoPair: Boolean = false,
+    autoDeleteSymbols: Boolean = false,
 ) {
     LazyColumn(
         modifier = modifier,
@@ -176,6 +179,8 @@ fun MarkdownEditor(
                     quoteContinuousBottom = quoteBottom,
                     lineSpacing = lineSpacing,
                     firstLineIndent = firstLineIndent,
+                    autoPair = autoPair,
+                    autoDeleteSymbols = autoDeleteSymbols,
                 )
             }
         }
@@ -221,7 +226,7 @@ private fun BlockView(
         BlockKind.TABLE -> TableBlock(state, block, readOnly, fontSize, colors)
         BlockKind.CODE -> CodeBlock(state, block, readOnly, fontSize, colors)
         BlockKind.FORMULA -> FormulaBlock(state, block, readOnly, fontSize, colors)
-        else -> TextBlock(state, index, block, readOnly, fontSize, colors, fontFamily, focusRequester, quoteContinuousTop, quoteContinuousBottom, lineSpacing, firstLineIndent)
+        else -> TextBlock(state, index, block, readOnly, fontSize, colors, fontFamily, focusRequester, quoteContinuousTop, quoteContinuousBottom, lineSpacing, firstLineIndent, autoPair, autoDeleteSymbols)
     }
 }
 
@@ -239,6 +244,8 @@ private fun TextBlock(
     quoteContinuousBottom: Boolean = false,
     lineSpacing: Float = 1.7f,
     firstLineIndent: Boolean = false,
+    autoPair: Boolean = false,
+    autoDeleteSymbols: Boolean = false,
 ) {
     val style = when (block.kind) {
         BlockKind.HEADING -> {
@@ -326,6 +333,8 @@ private fun TextBlock(
             colors = colors,
             focusRequester = focusRequester,
             indentFirstLineSp = if (firstLineIndent && block.kind == BlockKind.PARAGRAPH) fontSize * 2f else 0f,
+            autoPair = autoPair,
+            autoDeleteSymbols = autoDeleteSymbols,
             modifier = Modifier.weight(1f).then(
                 if (isQuote) Modifier.padding(
                     end = 10.dp,
@@ -360,6 +369,8 @@ private fun InlineField(
     colors: AppColors,
     focusRequester: FocusRequester,
     indentFirstLineSp: Float = 0f,
+    autoPair: Boolean = false,
+    autoDeleteSymbols: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val initial = remember(block.id) { buildAnnotated(block.text, block.marks, colors, indentFirstLineSp) }
@@ -387,8 +398,19 @@ private fun InlineField(
                 state.selection = nv.selection
                 return@BasicTextField
             }
-            val newMarks = state.marksAfterEdit(block, newText)
-            val nl = newText.indexOf('\n')
+            var usingText = newText
+            var usingSelection = nv.selection
+            val paired = if (nv.selection.collapsed) {
+                MarkdownTools.autoPairEdit(block.text, newText, nv.selection.start, autoPair, autoDeleteSymbols)
+            } else {
+                null
+            }
+            if (paired != null) {
+                usingText = paired.first
+                usingSelection = TextRange(paired.second)
+            }
+            val newMarks = state.marksAfterEdit(block, usingText)
+            val nl = usingText.indexOf('\n')
             if (nl >= 0) {
                 if (block.text.isBlank() && (block.kind == BlockKind.BULLET || block.kind == BlockKind.ORDERED ||
                         block.kind == BlockKind.TASK || block.kind == BlockKind.QUOTE || block.kind == BlockKind.HEADING)
@@ -400,10 +422,10 @@ private fun InlineField(
                     tfv = TextFieldValue(AnnotatedString(""), selection = TextRange.Zero)
                     return@BasicTextField
                 }
-                val leftText = newText.substring(0, nl)
-                val rightText = newText.substring(nl + 1)
+                val leftText = usingText.substring(0, nl)
+                val rightText = usingText.substring(nl + 1)
                 val leftMarks = clipShiftMarks(newMarks, 0, nl, 0)
-                val rightMarks = clipShiftMarks(newMarks, nl + 1, newText.length, -(nl + 1))
+                val rightMarks = clipShiftMarks(newMarks, nl + 1, usingText.length, -(nl + 1))
                 val continuation = when (block.kind) {
                     BlockKind.BULLET -> BlockKind.BULLET
                     BlockKind.ORDERED -> BlockKind.ORDERED
@@ -417,10 +439,14 @@ private fun InlineField(
                 tfv = TextFieldValue(buildAnnotated(leftText, leftMarks, colors, indentFirstLineSp), selection = TextRange(leftText.length))
                 return@BasicTextField
             }
-            val updated = block.copy(text = newText, marks = newMarks)
+            val updated = block.copy(text = usingText, marks = newMarks)
             state.updateBlock(updated)
-            state.selection = nv.selection
-            tfv = nv.copy(annotatedString = buildAnnotated(newText, newMarks, colors, indentFirstLineSp))
+            state.selection = usingSelection
+            tfv = if (usingText == newText && usingSelection == nv.selection) {
+                nv.copy(annotatedString = buildAnnotated(newText, newMarks, colors, indentFirstLineSp))
+            } else {
+                TextFieldValue(buildAnnotated(usingText, newMarks, colors, indentFirstLineSp), selection = usingSelection)
+            }
         },
         readOnly = readOnly,
         textStyle = textStyle,

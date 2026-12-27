@@ -496,6 +496,8 @@ fun EditorScreen(
                     lineSpacing = app.prefs.lineSpacing,
                     horizontalMargin = app.prefs.horizontalMargin,
                     firstLineIndent = app.prefs.firstLineIndent,
+                    autoPair = app.prefs.autoPair,
+                    autoDeleteSymbols = app.prefs.autoDeleteSymbols,
                     onSelectionChange = { sourceSelection = it },
                 )
             } else {
@@ -511,6 +513,8 @@ fun EditorScreen(
                     paragraphSpacing = app.prefs.paragraphSpacing,
                     horizontalMargin = app.prefs.horizontalMargin,
                     firstLineIndent = app.prefs.firstLineIndent,
+                    autoPair = app.prefs.autoPair,
+                    autoDeleteSymbols = app.prefs.autoDeleteSymbols,
                 )
             }
         }
@@ -836,6 +840,8 @@ private fun PlainTextEditor(
     lineSpacing: Float,
     horizontalMargin: Float,
     firstLineIndent: Boolean,
+    autoPair: Boolean,
+    autoDeleteSymbols: Boolean,
     onSelectionChange: (TextRange) -> Unit = {},
 ) {
     val indentFirstLineSp = if (firstLineIndent) fontSize * 2f else 0f
@@ -864,9 +870,22 @@ private fun PlainTextEditor(
     BasicTextField(
         value = tfv,
         onValueChange = { nv ->
-            onTextChange(nv.text)
-            onSelectionChange(nv.selection)
-            tfv = nv.copy(annotatedString = buildPlain(nv.text))
+            val previous = tfv.text
+            val paired = if (nv.selection.collapsed) {
+                MarkdownTools.autoPairEdit(previous, nv.text, nv.selection.start, autoPair, autoDeleteSymbols)
+            } else {
+                null
+            }
+            if (paired != null) {
+                onTextChange(paired.first)
+                val ann = buildPlain(paired.first)
+                tfv = TextFieldValue(ann, selection = TextRange(paired.second.coerceIn(0, paired.first.length)))
+                onSelectionChange(tfv.selection)
+            } else {
+                onTextChange(nv.text)
+                onSelectionChange(nv.selection)
+                tfv = nv.copy(annotatedString = buildPlain(nv.text))
+            }
         },
         readOnly = readOnly,
         textStyle = TextStyle(

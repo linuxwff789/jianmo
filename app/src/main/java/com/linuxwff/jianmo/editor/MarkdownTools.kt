@@ -116,6 +116,49 @@ object MarkdownTools {
         else -> text.count { !it.isWhitespace() }
     }
 
+    private val OPEN_TO_CLOSE: Map<Char, Char> = mapOf(
+        '(' to ')', '[' to ']', '{' to '}', '（' to '）', '【' to '】',
+        '「' to '」', '『' to '』', '《' to '》', '“' to '”', '‘' to '’',
+        '"' to '"', '\'' to '\'',
+    )
+
+    fun autoPairEdit(
+        oldText: String,
+        newText: String,
+        newCursor: Int,
+        autoPair: Boolean,
+        autoDelete: Boolean,
+    ): Pair<String, Int>? {
+        if (newText.length == oldText.length + 1 && autoPair) {
+            val minLen = minOf(oldText.length, newText.length)
+            var p = 0
+            while (p < minLen && oldText[p] == newText[p]) p++
+            if (p < newText.length && newText.substring(p + 1) == oldText.substring(p)) {
+                val inserted = newText[p]
+                val close = OPEN_TO_CLOSE[inserted] ?: return null
+                if (p < oldText.length && oldText[p] == close) return null
+                val paired = newText.substring(0, p + 1) + close + newText.substring(p + 1)
+                return paired to (p + 1)
+            }
+        }
+        if (newText.length == oldText.length - 1 && autoDelete) {
+            val minLen = minOf(oldText.length, newText.length)
+            var p = 0
+            while (p < minLen && oldText[p] == newText[p]) p++
+            if (p < oldText.length && newText.substring(p) == oldText.substring(p + 1)) {
+                val deleted = oldText[p]
+                val close = OPEN_TO_CLOSE[deleted]
+                if (close != null && p + 1 < oldText.length && oldText[p + 1] == close && newCursor == p) {
+                    if (p < newText.length && newText[p] == close) {
+                        val shortened = newText.substring(0, p) + newText.substring(p + 1)
+                        return shortened to p
+                    }
+                }
+            }
+        }
+        return null
+    }
+
     fun safeFileName(title: String): String {
         val cleaned = title.trim().replace(Regex("[\\\\/:*?\"<>|\\n\\r]+"), "_").trim('_')
         return cleaned.take(40).ifBlank { "未命名" }

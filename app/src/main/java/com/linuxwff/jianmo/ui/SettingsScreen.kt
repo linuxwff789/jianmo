@@ -1,6 +1,8 @@
 package com.linuxwff.jianmo.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,9 @@ import com.linuxwff.jianmo.AppState
 @Composable
 fun SettingsScreen(app: AppState) {
     val colors = LocalAppColors.current
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) app.importFromUri(uri)
+    }
     BackHandler { app.screen = AppScreen.Home }
 
     Column(
@@ -58,7 +63,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.3.2.3",
+                    title = "简墨 v0.3.2.4",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -80,6 +85,13 @@ fun SettingsScreen(app: AppState) {
                     subtitle = app.repo.workspacePath(),
                     icon = Icons.Outlined.Folder,
                     onClick = { app.copyText("工作区路径", app.repo.workspacePath()) },
+                )
+                CardDivider()
+                SettingRow(
+                    title = "从其他 App 导入",
+                    subtitle = "选择 txt / md 等文本文件新建文章",
+                    icon = Icons.Outlined.Edit,
+                    onClick = { importLauncher.launch(arrayOf("*/*")) },
                 )
             }
 
@@ -213,6 +225,20 @@ fun SettingsScreen(app: AppState) {
                 }
                 CardDivider()
                 SettingSwitchRow(
+                    title = "智能自动补全",
+                    subtitle = "输入括号、引号、书名号等成对符号时自动补全",
+                    checked = app.prefs.autoPair,
+                    onCheckedChange = { app.prefs.autoPair = it },
+                )
+                CardDivider()
+                SettingSwitchRow(
+                    title = "自动成对删除符号",
+                    subtitle = "光标位于空的一对符号之间时，退格同时删除两侧符号",
+                    checked = app.prefs.autoDeleteSymbols,
+                    onCheckedChange = { app.prefs.autoDeleteSymbols = it },
+                )
+                CardDivider()
+                SettingSwitchRow(
                     title = "快捷输入栏",
                     subtitle = "在编辑器下方显示时间、日期、星期快捷插入按钮",
                     checked = app.prefs.quickInputBar,
@@ -239,7 +265,7 @@ fun SettingsScreen(app: AppState) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.3.2.3 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
+                    subtitle = "0.3.2.4 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }

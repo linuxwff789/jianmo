@@ -59,6 +59,17 @@ class MarkdownToolsTest {
         assertEquals(0, MarkdownTools.countWords("，。！", "words"))
     }
 
+    @Test fun autoPairEdits() {
+        assertEquals("()" to 1, MarkdownTools.autoPairEdit("", "(", 1, true, true))
+        assertEquals("（）" to 1, MarkdownTools.autoPairEdit("", "（", 1, true, true))
+        assertEquals("a()b" to 2, MarkdownTools.autoPairEdit("ab", "a(b", 2, true, true))
+        assertEquals(null, MarkdownTools.autoPairEdit(")", "()", 1, true, true))
+        assertEquals(null, MarkdownTools.autoPairEdit("", "(", 1, false, true))
+        assertEquals("" to 0, MarkdownTools.autoPairEdit("()", ")", 0, true, true))
+        assertEquals("ab" to 1, MarkdownTools.autoPairEdit("a()b", "a)b", 1, true, true))
+        assertEquals(null, MarkdownTools.autoPairEdit("()", ")", 0, true, false))
+    }
+
     @Test fun safeFileName() {
         assertEquals("未命名", MarkdownTools.safeFileName(""))
         assertEquals("a_b_c", MarkdownTools.safeFileName("a/b\\c"))

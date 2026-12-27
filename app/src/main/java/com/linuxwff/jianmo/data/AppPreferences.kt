@@ -74,6 +74,22 @@ class AppPreferences(context: Context) {
             prefs.edit().putString(KEY_FONT_MODE, v).apply()
         }
 
+    private var _autoPair by mutableStateOf(prefs.getBoolean(KEY_AUTO_PAIR, true))
+    var autoPair: Boolean
+        get() = _autoPair
+        set(v) {
+            _autoPair = v
+            prefs.edit().putBoolean(KEY_AUTO_PAIR, v).apply()
+        }
+
+    private var _autoDeleteSymbols by mutableStateOf(prefs.getBoolean(KEY_AUTO_DELETE, true))
+    var autoDeleteSymbols: Boolean
+        get() = _autoDeleteSymbols
+        set(v) {
+            _autoDeleteSymbols = v
+            prefs.edit().putBoolean(KEY_AUTO_DELETE, v).apply()
+        }
+
     private var _wordCountMode by mutableStateOf(prefs.getString(KEY_WORD_COUNT_MODE, "chars") ?: "chars")
     var wordCountMode: String
         get() = _wordCountMode
@@ -169,6 +185,8 @@ class AppPreferences(context: Context) {
         private const val KEY_FONT_MODE = "font_mode"
         private const val KEY_QUICK_INPUT_BAR = "quick_input_bar"
         private const val KEY_WORD_COUNT_MODE = "word_count_mode"
+        private const val KEY_AUTO_PAIR = "auto_pair"
+        private const val KEY_AUTO_DELETE = "auto_delete_symbols"
         private const val KEY_AUTO_SYNC = "auto_sync"
         private const val KEY_WEBDAV_URL = "webdav_url"
         private const val KEY_WEBDAV_USER = "webdav_user"
