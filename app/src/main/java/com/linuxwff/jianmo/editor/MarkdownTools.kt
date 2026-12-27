@@ -174,4 +174,13 @@ object MarkdownTools {
         if (newText[newCursor - 1] != '\n') return null
         return (newText.substring(0, newCursor) + "\n" + newText.substring(newCursor)) to (newCursor + 1)
     }
+    fun wrapSelection(text: String, start: Int, end: Int, open: String, close: String): Pair<String, Int> {
+        val s = start.coerceIn(0, text.length)
+        val e = end.coerceIn(s, text.length)
+        val selected = text.substring(s, e)
+        val wrapped = open + selected + close
+        val newText = text.substring(0, s) + wrapped + text.substring(e)
+        val cursor = if (selected.isEmpty()) s + open.length else s + wrapped.length
+        return newText to cursor
+    }
 }

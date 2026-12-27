@@ -102,6 +102,13 @@ class MarkdownToolsTest {
         assertEquals(null, MarkdownTools.autoBlankLineEdit("ab", "abc", 2))
     }
 
+
+    @Test fun wrapSelectionAddsPairOrWrapsRange() {
+        assertEquals("（）" to 1, MarkdownTools.wrapSelection("", 0, 0, "（", "）"))
+        assertEquals("「文字」" to 4, MarkdownTools.wrapSelection("文字", 0, 2, "「", "」"))
+        assertEquals("a《b》c" to 4, MarkdownTools.wrapSelection("abc", 1, 2, "《", "》"))
+    }
+
 }
 
 object MarkdownCodecRoundTripTestHelpers {

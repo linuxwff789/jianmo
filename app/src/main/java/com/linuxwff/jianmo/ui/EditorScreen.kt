@@ -744,6 +744,43 @@ fun EditorScreen(
             QuickInputBar(
                 customSnippets = MarkdownTools.parseQuickSnippets(app.prefs.quickSnippets),
                 onInsert = { insertSnippet(it) },
+                onPair = { open, close ->
+                    if (format == "text") {
+                        val (newText, newCursor) = MarkdownTools.wrapSelection(
+                            textBody,
+                            sourceSelection.min,
+                            sourceSelection.max,
+                            open,
+                            close,
+                        )
+                        if (newText != textBody) {
+                            val now = System.currentTimeMillis()
+                            if (now - lastTextEditAt > 800 || textUndo.isEmpty()) {
+                                textUndo = (textUndo + textBody).takeLast(80)
+                            }
+                            textRedo = emptyList()
+                            lastTextEditAt = 0L
+                            textBody = newText
+                            sourceSelection = TextRange(newCursor)
+                        }
+                    } else {
+                        insertSnippet(open + close)
+                    }
+                },
+                canUndo = !locked && (if (format == "text") textUndo.isNotEmpty() else editorState.canUndo()),
+                canRedo = !locked && (if (format == "text") textRedo.isNotEmpty() else editorState.canRedo()),
+                onUndo = { if (editing && !locked) { if (format == "text") undoText() else editorState.undo() } },
+                onRedo = { if (editing && !locked) { if (format == "text") redoText() else editorState.redo() } },
+                onCopy = { app.copyBodyText(currentPlainText) },
+                onFormat = {
+                    val formatted = MarkdownTools.formatLayout(currentSource())
+                    if (formatted != currentSource()) {
+                        applySource(formatted)
+                        app.toast("已排版")
+                    } else {
+                        app.toast("正文已是整齐排版")
+                    }
+                },
             )
         }
 
@@ -1250,22 +1287,79 @@ fun EditorScreen(
 private val EMPTY_MARKS = emptyList<com.linuxwff.jianmo.editor.Mark>()
 
 @Composable
-private fun QuickInputBar(customSnippets: List<String>, onInsert: (String) -> Unit) {
-    Row(
+private fun QuickInputBar(
+    customSnippets: List<String>,
+    onInsert: (String) -> Unit,
+    onPair: (String, String) -> Unit,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onCopy: () -> Unit,
+    onFormat: () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    var page by remember { mutableStateOf(0) }
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .background(colors.chip.copy(alpha = 0.55f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        TagButton(label = "时间", selected = false, onClick = { onInsert(MarkdownTools.timeText()) })
-        TagButton(label = "日期", selected = false, onClick = { onInsert(MarkdownTools.dateText()) })
-        TagButton(label = "星期", selected = false, onClick = { onInsert(MarkdownTools.weekdayText()) })
-        TagButton(label = "日期时间", selected = false, onClick = { onInsert(MarkdownTools.dateTimeText()) })
-        customSnippets.forEach { snippet ->
-            val label = snippet.replace("\n", " ").let { if (it.length > 12) it.take(12) + "…" else it }
-            TagButton(label = label, selected = false, onClick = { onInsert(snippet) })
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val pages = listOf("栏1", "栏2", "栏3")
+            pages.forEachIndexed { index, label ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (page == index) colors.accentSoft else Color.Transparent)
+                        .clickable { page = index }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(label, fontSize = 11.5.sp, color = if (page == index) colors.accent else colors.secondary)
+                }
+            }
+        }
+        Spacer(Modifier.height(3.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (page == 0) {
+                TagButton(label = "撤销", selected = false, onClick = onUndo)
+                TagButton(label = "重做", selected = false, onClick = onRedo)
+                TagButton(label = "复制", selected = false, onClick = onCopy)
+                TagButton(label = "一键排版", selected = false, onClick = onFormat)
+            } else if (page == 1) {
+                TagButton(label = "时间", selected = false, onClick = { onInsert(MarkdownTools.timeText()) })
+                TagButton(label = "日期", selected = false, onClick = { onInsert(MarkdownTools.dateText()) })
+                TagButton(label = "星期", selected = false, onClick = { onInsert(MarkdownTools.weekdayText()) })
+                TagButton(label = "日期时间", selected = false, onClick = { onInsert(MarkdownTools.dateTimeText()) })
+            } else {
+                TagButton(label = "“”", selected = false, onClick = { onPair("“", "”") })
+                TagButton(label = "「」", selected = false, onClick = { onPair("「", "」") })
+                TagButton(label = "（）", selected = false, onClick = { onPair("（", "）") })
+                TagButton(label = "《》", selected = false, onClick = { onPair("《", "》") })
+                TagButton(label = "【】", selected = false, onClick = { onPair("【", "】") })
+            }
+            if (page == 2 && customSnippets.isNotEmpty()) {
+                Box(Modifier.width(1.dp).height(20.dp).background(colors.divider))
+            }
+            if (page == 2) {
+                customSnippets.forEach { snippet ->
+                    val label = snippet.replace("\n", " ").let { if (it.length > 12) it.take(12) + "…" else it }
+                    TagButton(label = label, selected = false, onClick = { onInsert(snippet) })
+                }
+            }
         }
     }
 }
