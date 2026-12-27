@@ -294,7 +294,7 @@ fun EditorScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.paper)
+            .background(paperBackground(colors, app.prefs.paperStyle))
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         Row(

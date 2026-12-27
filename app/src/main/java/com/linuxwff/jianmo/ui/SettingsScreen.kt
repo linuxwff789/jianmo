@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -23,10 +24,17 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -34,10 +42,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linuxwff.jianmo.AppScreen
 import com.linuxwff.jianmo.AppState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 fun SettingsScreen(app: AppState) {
     val colors = LocalAppColors.current
+    val scope = rememberCoroutineScope()
+    var showBackups by remember { mutableStateOf(false) }
+    var backups by remember { mutableStateOf<List<File>>(emptyList()) }
+    var pendingRestore by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteBackup by remember { mutableStateOf<String?>(null) }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) app.importFromUri(uri)
     }
@@ -63,7 +80,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.3.2.4",
+                    title = "简墨 v0.3.2.5",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -93,6 +110,18 @@ fun SettingsScreen(app: AppState) {
                     icon = Icons.Outlined.Edit,
                     onClick = { importLauncher.launch(arrayOf("*/*")) },
                 )
+                CardDivider()
+                SettingRow(
+                    title = "本地备份与恢复",
+                    subtitle = "创建和恢复本地完整备份（文章、图片、统计、历史）",
+                    icon = Icons.Outlined.Sync,
+                    onClick = {
+                        scope.launch {
+                            backups = withContext(Dispatchers.IO) { app.repo.listBackups() }
+                            showBackups = true
+                        }
+                    },
+                )
             }
 
             SectionLabel("外观")
@@ -120,6 +149,17 @@ fun SettingsScreen(app: AppState) {
                             selected = app.prefs.themeMode == "dark",
                             onClick = { app.prefs.themeMode = ("dark") },
                         )
+                    }
+                }
+                CardDivider()
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(text = "稿纸背景", fontSize = 16.sp, color = colors.ink)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TagButton(label = "默认", selected = app.prefs.paperStyle == "default", onClick = { app.prefs.paperStyle = "default" })
+                        TagButton(label = "暖纸", selected = app.prefs.paperStyle == "warm", onClick = { app.prefs.paperStyle = "warm" })
+                        TagButton(label = "护眼", selected = app.prefs.paperStyle == "green", onClick = { app.prefs.paperStyle = "green" })
+                        TagButton(label = "深灰", selected = app.prefs.paperStyle == "gray", onClick = { app.prefs.paperStyle = "gray" })
                     }
                 }
                 CardDivider()
@@ -265,11 +305,106 @@ fun SettingsScreen(app: AppState) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.3.2.4 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
+                    subtitle = "0.3.2.5 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }
         }
+    }
+
+    if (showBackups) {
+        AlertDialog(
+            onDismissRequest = { showBackups = false },
+            containerColor = colors.card,
+            title = { Text("本地备份与恢复") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (backups.isEmpty()) {
+                        Text("暂无本地备份", fontSize = 14.sp, color = colors.secondary)
+                    }
+                    backups.forEach { file ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(file.name, fontSize = 13.sp, color = colors.ink, maxLines = 1)
+                                Text("${(file.length() / 1024).coerceAtLeast(1)} KB", fontSize = 11.5.sp, color = colors.secondary)
+                            }
+                            TextButton(onClick = { pendingRestore = file.name }) { Text("恢复") }
+                            TextButton(onClick = { pendingDeleteBackup = file.name }) { Text("删除", color = androidx.compose.ui.graphics.Color(0xFFFF3B30)) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = {
+                        scope.launch {
+                            val name = withContext(Dispatchers.IO) { app.repo.createBackup() }
+                            backups = withContext(Dispatchers.IO) { app.repo.listBackups() }
+                            app.toast(if (name != null) "已创建备份" else "备份失败")
+                        }
+                    }) { Text("立即备份") }
+                    TextButton(onClick = { showBackups = false }) { Text("关闭") }
+                }
+            },
+        )
+    }
+
+    pendingRestore?.let { name ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            containerColor = colors.card,
+            title = { Text("恢复备份") },
+            text = { Text("恢复备份将覆盖当前所有文章、图片、统计和历史记录，确定恢复《$name》吗？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    showBackups = false
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { app.repo.restoreBackup(name) }
+                        if (ok) {
+                            app.reloadFromDisk()
+                            app.screen = AppScreen.Home
+                            app.toast("已恢复备份")
+                        } else {
+                            app.toast("恢复失败")
+                        }
+                    }
+                }) { Text("恢复", color = androidx.compose.ui.graphics.Color(0xFFFF3B30)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestore = null }) { Text("取消") }
+            },
+        )
+    }
+
+    pendingDeleteBackup?.let { name ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteBackup = null },
+            containerColor = colors.card,
+            title = { Text("删除备份") },
+            text = { Text("确定删除备份文件《$name》吗？删除后无法恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDeleteBackup = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { app.repo.deleteBackup(name) }
+                        backups = withContext(Dispatchers.IO) { app.repo.listBackups() }
+                        app.toast("已删除备份")
+                    }
+                }) { Text("删除", color = androidx.compose.ui.graphics.Color(0xFFFF3B30)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteBackup = null }) { Text("取消") }
+            },
+        )
     }
 }
 

@@ -7,6 +7,12 @@ import org.json.JSONObject
 import java.io.File
 import com.linuxwff.jianmo.editor.WritingStats
 import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 data class HistoryEntry(val timestamp: Long, val text: String)
@@ -18,6 +24,7 @@ class WorkspaceRepository(context: Context) {
     private val imagesDir: File = File(baseDir, "images").also { it.mkdirs() }
     private val historyDir: File = File(baseDir, "history").also { it.mkdirs() }
     private val statsFile: File = File(baseDir, "stats.json")
+    private val backupsDir: File = File(baseDir, "backups").also { it.mkdirs() }
     private val libraryFile: File = File(baseDir, "library.json")
     private val syncBaseFile: File = File(baseDir, ".sync.json")
 
@@ -178,6 +185,89 @@ class WorkspaceRepository(context: Context) {
             for ((k, v) in map) root.put(k, v)
             atomicWriteText(statsFile, root.toString(2))
         } catch (_: Throwable) {
+        }
+    }
+
+    fun createBackup(): String? {
+        return try {
+            val ts = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            var name = "backup-$ts.zip"
+            var counter = 1
+            while (File(backupsDir, name).exists()) {
+                name = "backup-$ts-$counter.zip"
+                counter++
+            }
+            val target = File(backupsDir, name)
+            val roots = listOf(libraryFile, statsFile, articlesDir, imagesDir, historyDir)
+            ZipOutputStream(FileOutputStream(target)).use { zos ->
+                fun addFile(file: File) {
+                    if (!file.isFile) return
+                    val rel = file.relativeTo(baseDir).path.replace('\\', '/')
+                    if (rel.startsWith("backups/")) return
+                    zos.putNextEntry(ZipEntry(rel))
+                    file.inputStream().use { it.copyTo(zos) }
+                    zos.closeEntry()
+                }
+                fun addDir(dir: File) {
+                    if (!dir.exists()) return
+                    dir.listFiles()?.forEach { f -> if (f.isDirectory) addDir(f) else addFile(f) }
+                }
+                roots.forEach { root ->
+                    if (root.isDirectory) addDir(root) else addFile(root)
+                }
+            }
+            name
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun listBackups(): List<File> {
+        return try {
+            backupsDir.listFiles { f -> f.isFile && f.name.endsWith(".zip") }
+                ?.sortedByDescending { it.name } ?: emptyList()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    fun deleteBackup(name: String) {
+        try {
+            val f = File(backupsDir, name)
+            if (f.parentFile?.canonicalPath == backupsDir.canonicalPath) f.delete()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun restoreBackup(name: String): Boolean {
+        return try {
+            val source = File(backupsDir, name)
+            if (!source.isFile) return false
+            articlesDir.deleteRecursively(); articlesDir.mkdirs()
+            imagesDir.deleteRecursively(); imagesDir.mkdirs()
+            historyDir.deleteRecursively(); historyDir.mkdirs()
+            libraryFile.delete()
+            statsFile.delete()
+            syncBaseFile.delete()
+            val rootPath = baseDir.canonicalPath + File.separator
+            ZipInputStream(source.inputStream()).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    val clean = entry.name.replace('\\', '/')
+                    if (!entry.isDirectory && !clean.startsWith("backups/") && !clean.contains("..")) {
+                        val target = File(baseDir, clean)
+                        if (target.canonicalPath.startsWith(rootPath)) {
+                            target.parentFile?.mkdirs()
+                            FileOutputStream(target).use { out -> zis.copyTo(out) }
+                        }
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 

@@ -113,6 +113,21 @@ class AppState(context: Context) {
         scheduleLibrarySave()
     }
 
+    fun reloadFromDisk() {
+        scope.launch {
+            val list = withContext(Dispatchers.IO) { repo.loadLibrary() }
+            articles.clear()
+            articles.addAll(list)
+            if (articles.none { !it.deleted }) {
+                createArticleInternal(title = "", select = true)
+            } else {
+                currentId = visibleArticles.firstOrNull()?.id
+            }
+            loaded = true
+            syncEpoch++
+        }
+    }
+
     fun importTextDocument(title: String, body: String) {
         scope.launch {
             var waited = 0

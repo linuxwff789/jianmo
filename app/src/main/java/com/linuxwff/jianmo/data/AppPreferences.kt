@@ -74,6 +74,14 @@ class AppPreferences(context: Context) {
             prefs.edit().putString(KEY_FONT_MODE, v).apply()
         }
 
+    private var _paperStyle by mutableStateOf(prefs.getString(KEY_PAPER_STYLE, "default") ?: "default")
+    var paperStyle: String
+        get() = _paperStyle
+        set(v) {
+            _paperStyle = v
+            prefs.edit().putString(KEY_PAPER_STYLE, v).apply()
+        }
+
     private var _autoPair by mutableStateOf(prefs.getBoolean(KEY_AUTO_PAIR, true))
     var autoPair: Boolean
         get() = _autoPair
@@ -186,6 +194,7 @@ class AppPreferences(context: Context) {
         private const val KEY_QUICK_INPUT_BAR = "quick_input_bar"
         private const val KEY_WORD_COUNT_MODE = "word_count_mode"
         private const val KEY_AUTO_PAIR = "auto_pair"
+        private const val KEY_PAPER_STYLE = "paper_style"
         private const val KEY_AUTO_DELETE = "auto_delete_symbols"
         private const val KEY_AUTO_SYNC = "auto_sync"
         private const val KEY_WEBDAV_URL = "webdav_url"

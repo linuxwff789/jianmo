@@ -107,3 +107,13 @@ fun editorFontFamily(mode: String): FontFamily = when (mode) {
     "mono" -> FontFamily.Monospace
     else -> EditorFontFamily
 }
+
+fun paperBackground(colors: AppColors, style: String): Color {
+    val dark = colors.paper == DarkColors.paper
+    return when (style) {
+        "warm" -> if (dark) Color(0xFF1F1A12) else Color(0xFFFBF5E9)
+        "green" -> if (dark) Color(0xFF121B14) else Color(0xFFEAF4E4)
+        "gray" -> if (dark) Color(0xFF161618) else Color(0xFFECECF0)
+        else -> colors.paper
+    }
+}
