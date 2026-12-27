@@ -51,7 +51,8 @@ fun SettingsScreen(app: AppState) {
         )
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(top = 4.dp, bottom = 28.dp),
         ) {
