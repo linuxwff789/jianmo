@@ -8,7 +8,8 @@ class QuickBarConfigTest {
     @Test fun defaultConfigHasFiveBars() {
         val bars = QuickBarConfig.defaultBars()
         assertEquals(5, bars.size)
-        assertTrue(bars.all { it.isNotEmpty() })
+        assertEquals(17, bars[0].size)
+        assertTrue(bars.drop(1).all { it.isEmpty() })
         assertEquals(bars, QuickBarConfig.parse(""))
     }
 

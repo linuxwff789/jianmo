@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -93,7 +94,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.3.4.10",
+                    title = "简墨 v0.3.4.11",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -551,6 +552,8 @@ fun SettingsScreen(app: AppState) {
                         }
                         actions.forEachIndexed { ai, token ->
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                QuickActionPreview(token = token, customSnippets = snippets, size = 26.dp)
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     QuickBarConfig.label(token, snippets),
                                     fontSize = 12.sp,

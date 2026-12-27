@@ -4,34 +4,39 @@ data class QuickActionDef(val id: String, val label: String)
 
 object QuickBarConfig {
     val builtins: List<QuickActionDef> = listOf(
-        QuickActionDef("undo", "撤销"),
-        QuickActionDef("redo", "重做"),
-        QuickActionDef("copy", "复制"),
-        QuickActionDef("format", "一键排版"),
-        QuickActionDef("time", "时间"),
-        QuickActionDef("date", "日期"),
-        QuickActionDef("weekday", "星期"),
-        QuickActionDef("datetime", "日期时间"),
+        QuickActionDef("indent", "段首缩进"),
         QuickActionDef("quote_cn", "“”"),
         QuickActionDef("quote_jp", "「」"),
         QuickActionDef("paren", "（）"),
-        QuickActionDef("book", "《》"),
-        QuickActionDef("bracket", "【】"),
-        QuickActionDef("indent", "段首缩进"),
-        QuickActionDef("cursor_left", "光标左移"),
-        QuickActionDef("cursor_right", "光标右移"),
+        QuickActionDef("move_cursor", "移动光标"),
+        QuickActionDef("copy", "复制"),
         QuickActionDef("focus_top", "聚焦顶部"),
         QuickActionDef("focus_bottom", "聚焦文末"),
-        QuickActionDef("up_paragraph", "上移当前段落"),
         QuickActionDef("search", "搜索文章"),
+        QuickActionDef("redo", "重做"),
+        QuickActionDef("time", "一键时间"),
+        QuickActionDef("undo", "撤销"),
+        QuickActionDef("cursor_left", "光标左移"),
+        QuickActionDef("cursor_right", "光标右移"),
+        QuickActionDef("up_paragraph", "上移当前段落"),
+        QuickActionDef("format", "一键排版"),
+        QuickActionDef("book", "《》"),
+        QuickActionDef("date", "日期"),
+        QuickActionDef("weekday", "星期"),
+        QuickActionDef("datetime", "日期时间"),
+        QuickActionDef("bracket", "【】"),
     )
 
     fun defaultBars(): List<List<String>> = listOf(
-        listOf("undo", "redo", "copy", "format"),
-        listOf("time", "date", "weekday", "datetime"),
-        listOf("quote_cn", "quote_jp", "paren", "book", "bracket"),
-        listOf("indent", "cursor_left", "cursor_right"),
-        listOf("focus_top", "focus_bottom", "up_paragraph", "search"),
+        listOf(
+            "indent", "quote_cn", "quote_jp", "paren", "move_cursor", "copy",
+            "focus_top", "focus_bottom", "search", "redo", "time", "undo",
+            "cursor_left", "cursor_right", "up_paragraph", "format", "book",
+        ),
+        emptyList(),
+        emptyList(),
+        emptyList(),
+        emptyList(),
     )
 
     fun parse(raw: String): List<List<String>> {

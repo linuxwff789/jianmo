@@ -160,6 +160,7 @@ fun EditorScreen(
     val bodyFocusRequester = remember(articleId) { FocusRequester() }
     var showSecondPicker by remember { mutableStateOf(false) }
     var showSecondHint by remember { mutableStateOf(false) }
+    var showCursorPad by remember { mutableStateOf(false) }
     var showDualNeedsGlass by remember { mutableStateOf(false) }
     var pendingImageUri by remember { mutableStateOf<Uri?>(null) }
     var topBarHidden by remember(articleId) { mutableStateOf(false) }
@@ -896,6 +897,7 @@ fun EditorScreen(
                                 }
                             }
                         }
+                        "move_cursor" -> showCursorPad = true
                         "search" -> onOpenDrawer()
                         else -> {
                             val text = QuickBarConfig.customText(token) ?: token.removePrefix("snippet:").toIntOrNull()
@@ -938,6 +940,44 @@ fun EditorScreen(
                 size = 36.dp,
             )
         }
+    }
+
+    if (showCursorPad) {
+        fun moveCursor(deltaX: Int, deltaY: Int) {
+            if (format == "text") {
+                val pos = if (deltaY != 0) {
+                    MarkdownTools.moveCursorVertical(textBody, sourceSelection.min, deltaY)
+                } else {
+                    (sourceSelection.min + deltaX).coerceIn(0, textBody.length)
+                }
+                sourceSelection = TextRange(pos)
+            } else {
+                val b = editorState.activeBlock()
+                if (b != null) {
+                    val pos = (editorState.selection.min + deltaX).coerceIn(0, b.text.length)
+                    editorState.selection = TextRange(pos)
+                }
+            }
+            try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
+        }
+        AlertDialog(
+            onDismissRequest = { showCursorPad = false },
+            containerColor = colors.card,
+            title = { Text("移动光标") },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TextButton(onClick = { moveCursor(0, -1) }) { Text("↑ 上移一行") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TextButton(onClick = { moveCursor(-1, 0) }) { Text("← 左移") }
+                        TextButton(onClick = { moveCursor(1, 0) }) { Text("右移 →") }
+                    }
+                    TextButton(onClick = { moveCursor(0, 1) }) { Text("↓ 下移一行") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCursorPad = false }) { Text("完成") }
+            },
+        )
     }
 
     if (showDualNeedsGlass) {
@@ -1496,21 +1536,11 @@ private fun QuickInputBar(
         }
         Box(Modifier.width(1.dp).height(16.dp).background(colors.divider))
         current.second.forEach { token ->
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(colors.chip)
-                    .clickable { onAction(token) }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = QuickBarConfig.label(token, customSnippets),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.ink,
-                )
-            }
+            QuickActionCircle(
+                token = token,
+                customSnippets = customSnippets,
+                onClick = { onAction(token) },
+            )
         }
     }
 }

@@ -234,4 +234,16 @@ object MarkdownTools {
         val newPos = (newStart + curOffset).coerceIn(newStart, newStart + curLen)
         return newText to newPos
     }
+    fun moveCursorVertical(text: String, cursor: Int, delta: Int): Int {
+        val pos = cursor.coerceIn(0, text.length)
+        val lineStart = if (pos == 0) 0 else text.lastIndexOf('\n', pos - 1).let { if (it < 0) 0 else it + 1 }
+        val col = pos - lineStart
+        val starts = mutableListOf(0)
+        for (i in text.indices) if (text[i] == '\n') starts.add(i + 1)
+        var line = starts.indexOfLast { it <= pos }.coerceAtLeast(0)
+        val target = (line + delta).coerceIn(0, starts.size - 1)
+        val ts = starts[target]
+        val te = text.indexOf('\n', ts).let { if (it < 0) text.length else it }
+        return (ts + col).coerceIn(ts, te)
+    }
 }
