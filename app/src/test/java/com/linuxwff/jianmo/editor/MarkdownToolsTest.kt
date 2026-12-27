@@ -89,13 +89,13 @@ class MarkdownToolsTest {
         assertEquals(source, once)
         assertEquals(source, MarkdownCodecRoundTripTestHelpers.roundTrip(once))
     }
-}
-
-object MarkdownCodecRoundTripTestHelpers {
-    fun roundTrip(source: String): String = serializeMarkdown(parseMarkdown(source))
 
     @Test fun parseQuickSnippetsLines() {
         assertEquals(listOf("草稿", "——简墨", "第二条"), MarkdownTools.parseQuickSnippets(" 草稿 \n\n——简墨\n第二条\n草稿"))
         assertEquals(emptyList<String>(), MarkdownTools.parseQuickSnippets(" \n \n"))
     }
+}
+
+object MarkdownCodecRoundTripTestHelpers {
+    fun roundTrip(source: String): String = serializeMarkdown(parseMarkdown(source))
 }

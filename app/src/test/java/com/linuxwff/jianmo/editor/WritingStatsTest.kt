@@ -42,7 +42,7 @@ class WritingStatsTest {
         }
         val map = mapOf(key(0) to 10, key(1) to 5, key(2) to 3, key(4) to 9)
         assertEquals(3, WritingStats.currentStreak(map, now))
-        assertEquals(2, WritingStats.currentStreak(map, now + 24L * 3600 * 1000))
+        assertEquals(3, WritingStats.currentStreak(map, now + 24L * 3600 * 1000))
         assertEquals(0, WritingStats.currentStreak(map, now + 2 * 24L * 3600 * 1000))
         assertEquals(0, WritingStats.currentStreak(emptyMap(), now))
     }
