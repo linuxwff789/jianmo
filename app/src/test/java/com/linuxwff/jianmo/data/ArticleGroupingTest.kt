@@ -34,4 +34,14 @@ class ArticleGroupingTest {
         assertEquals(listOf("", "卷三"), groups.map { it.volume })
         assertEquals(1, groups[1].articles.size)
     }
+
+    @Test fun sortsByUpdatedCreatedTitle() {
+        val a = ArticleMeta(id = "a", title = "B", createdAt = 10L, updatedAt = 20L)
+        val b = ArticleMeta(id = "b", title = "A", createdAt = 30L, updatedAt = 15L)
+        val c = ArticleMeta(id = "c", title = "", createdAt = 20L, updatedAt = 25L)
+        val list = listOf(a, b, c)
+        assertEquals(listOf("c", "a", "b"), ArticleGrouping.sort(list, "updated").map { it.id })
+        assertEquals(listOf("b", "c", "a"), ArticleGrouping.sort(list, "created").map { it.id })
+        assertEquals(listOf("b", "a", "c"), ArticleGrouping.sort(list, "title").map { it.id })
+    }
 }
