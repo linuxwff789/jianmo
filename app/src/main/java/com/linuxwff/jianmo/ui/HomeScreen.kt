@@ -33,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -215,6 +216,7 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                         onClose()
                     },
                     onLongClick = { app.deleteArticle(article.id) },
+                    onDelete = { app.deleteArticle(article.id) },
                 )
             }
             item { Spacer(Modifier.height(16.dp)) }
@@ -278,12 +280,23 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                             TextButton(onClick = { app.restoreArticle(article.id) }) {
                                 Text("恢复")
                             }
+                            TextButton(onClick = { app.purgeArticle(article.id) }) {
+                                Text("删除", color = Color(0xFFFF3B30))
+                            }
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showTrash = false }) { Text("关闭") }
+                Row {
+                    TextButton(
+                        onClick = { app.clearTrash() },
+                        enabled = deleted.isNotEmpty(),
+                    ) {
+                        Text("清空", color = if (deleted.isNotEmpty()) Color(0xFFFF3B30) else LocalAppColors.current.secondary)
+                    }
+                    TextButton(onClick = { showTrash = false }) { Text("关闭") }
+                }
             },
         )
     }
@@ -297,6 +310,7 @@ private fun DrawerItem(
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val colors = LocalAppColors.current
     Column(
@@ -308,31 +322,46 @@ private fun DrawerItem(
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Text(
-            text = article.title.ifBlank { "<未命名>" },
-            fontSize = 16.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (summary.isNotBlank()) {
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = summary,
-                fontSize = 12.5.sp,
-                lineHeight = 17.sp,
-                color = colors.secondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Row(verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = article.title.ifBlank { "<未命名>" },
+                    fontSize = 16.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (summary.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = summary,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                        color = colors.secondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "更新于 ${formatShortDate(article.updatedAt)}",
+                    fontSize = 11.5.sp,
+                    color = colors.secondary.copy(alpha = 0.85f),
+                )
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Delete,
+                    contentDescription = "删除文章",
+                    tint = colors.secondary.copy(alpha = 0.75f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "更新于 ${formatShortDate(article.updatedAt)}",
-            fontSize = 11.5.sp,
-            color = colors.secondary.copy(alpha = 0.85f),
-        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()

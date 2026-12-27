@@ -150,6 +150,35 @@ class AppState(context: Context) {
         scheduleAutoSync()
     }
 
+    fun purgeArticle(id: String) {
+        val idx = articles.indexOfFirst { it.id == id && it.deleted }
+        if (idx < 0) return
+        articles.removeAt(idx)
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                repo.deleteBodyFile(id)
+                repo.saveLibrary(articles.toList())
+            }
+            scheduleAutoSync()
+        }
+    }
+
+    fun clearTrash() {
+        val removed = articles.filter { it.deleted }
+        if (removed.isEmpty()) return
+        for (i in articles.indices.reversed()) {
+            if (articles[i].deleted) articles.removeAt(i)
+        }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                removed.forEach { repo.deleteBodyFile(it.id) }
+                repo.saveLibrary(articles.toList())
+            }
+            scheduleAutoSync()
+        }
+        toast("废纸篓已清空")
+    }
+
     fun shareText(subject: String, text: String) {
         try {
             val send = Intent(Intent.ACTION_SEND).apply {
