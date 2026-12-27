@@ -172,6 +172,9 @@ fun EditorScreen(
     LaunchedEffect(app.prefs.hideTopBarOnScroll) {
         if (!app.prefs.hideTopBarOnScroll) topBarHidden = false
     }
+    LaunchedEffect(showMore) {
+        if (showMore) topBarHidden = false
+    }
     var showWriteCache by remember { mutableStateOf(false) }
     var cacheInfo by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var showUltimateRecover by remember { mutableStateOf(false) }
@@ -439,7 +442,7 @@ fun EditorScreen(
                 )
             },
     ) {
-        if (!(app.prefs.hideTopBarOnScroll && topBarHidden)) {
+        if (!(app.prefs.hideTopBarOnScroll && topBarHidden && !showMore)) {
         Box(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
         ) {
@@ -478,7 +481,10 @@ fun EditorScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .clickable { showMore = true }
+                            .clickable {
+                                topBarHidden = false
+                                showMore = true
+                            }
                             .semantics {
                                 role = Role.Button
                                 contentDescription = "更多"
@@ -701,8 +707,8 @@ fun EditorScreen(
         val textScroll = rememberScrollState()
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (format == "text") {
-                LaunchedEffect(textScroll.value, app.prefs.hideTopBarOnScroll, imeVisible) {
-                    if (!app.prefs.hideTopBarOnScroll || imeVisible) {
+                LaunchedEffect(textScroll.value, app.prefs.hideTopBarOnScroll, imeVisible, showMore) {
+                    if (!app.prefs.hideTopBarOnScroll || imeVisible || showMore) {
                         topBarHidden = false
                     } else if (!topBarHidden && textScroll.value > 360) {
                         topBarHidden = true
@@ -767,7 +773,7 @@ fun EditorScreen(
                     imageCornerRadius = app.prefs.imageCornerRadius,
                     header = { titleField() },
                     onScrollPosition = { pos ->
-                        if (!app.prefs.hideTopBarOnScroll || imeVisible) {
+                        if (!app.prefs.hideTopBarOnScroll || imeVisible || showMore) {
                             topBarHidden = false
                         } else if (!topBarHidden && pos > 360) {
                             topBarHidden = true
