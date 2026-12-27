@@ -39,6 +39,7 @@ class AppState(context: Context) {
     private val deviceLabel: String = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android" }
 
     val articles = mutableStateListOf<ArticleMeta>()
+    val volumes = mutableStateListOf<String>()
 
     var loaded by mutableStateOf(false)
     var currentId by mutableStateOf<String?>(null)
@@ -61,9 +62,20 @@ class AppState(context: Context) {
     }
 
     private suspend fun initialLoad() {
-        val list = withContext(Dispatchers.IO) { repo.loadLibrary() }
+        val loadedPair = withContext(Dispatchers.IO) {
+            val list = repo.loadLibrary()
+            val vols = repo.loadVolumes()
+            for (a in list) {
+                val v = a.volume.trim()
+                if (v.isNotEmpty() && v !in vols) vols.add(v)
+            }
+            if (vols.isNotEmpty()) repo.saveVolumes(vols)
+            list to vols
+        }
         articles.clear()
-        articles.addAll(list)
+        articles.addAll(loadedPair.first)
+        volumes.clear()
+        volumes.addAll(loadedPair.second)
         if (articles.none { !it.deleted }) {
             createArticleInternal(title = "", select = true)
         } else {
@@ -115,9 +127,20 @@ class AppState(context: Context) {
 
     fun reloadFromDisk() {
         scope.launch {
-            val list = withContext(Dispatchers.IO) { repo.loadLibrary() }
+            val loadedPair = withContext(Dispatchers.IO) {
+                val list = repo.loadLibrary()
+                val vols = repo.loadVolumes()
+                for (a in list) {
+                    val v = a.volume.trim()
+                    if (v.isNotEmpty() && v !in vols) vols.add(v)
+                }
+                list to vols
+            }
+            val list = loadedPair.first
             articles.clear()
             articles.addAll(list)
+            volumes.clear()
+            volumes.addAll(loadedPair.second)
             if (articles.none { !it.deleted }) {
                 createArticleInternal(title = "", select = true)
             } else {
@@ -195,8 +218,75 @@ class AppState(context: Context) {
         val normalized = volume.trim()
         if (articles[idx].volume == normalized) return
         articles[idx] = articles[idx].copy(volume = normalized)
+        if (normalized.isNotEmpty() && normalized !in volumes) {
+            volumes.add(normalized)
+            persistVolumes()
+        }
         scheduleLibrarySave()
         scheduleAutoSync()
+    }
+
+    fun createVolume(name: String): Boolean {
+        val normalized = name.trim()
+        if (normalized.isEmpty() || normalized in volumes) return false
+        volumes.add(normalized)
+        volumes.sort()
+        persistVolumes()
+        scheduleAutoSync()
+        return true
+    }
+
+    fun renameVolume(oldName: String, newName: String): Boolean {
+        val old = oldName.trim()
+        val next = newName.trim()
+        if (old.isEmpty() || next.isEmpty() || old == next) return false
+        if (next in volumes && next != old) return false
+        val idx = volumes.indexOf(old)
+        if (idx >= 0) volumes[idx] = next else volumes.add(next)
+        volumes.sort()
+        var changed = false
+        for (i in articles.indices) {
+            if (articles[i].volume.trim() == old) {
+                articles[i] = articles[i].copy(volume = next)
+                changed = true
+            }
+        }
+        persistVolumes()
+        if (changed) scheduleLibrarySave()
+        scheduleAutoSync()
+        return true
+    }
+
+    fun deleteVolume(name: String): Boolean {
+        val target = name.trim()
+        if (target.isEmpty()) return false
+        val removed = volumes.remove(target)
+        var changed = false
+        for (i in articles.indices) {
+            if (articles[i].volume.trim() == target) {
+                articles[i] = articles[i].copy(volume = "")
+                changed = true
+            }
+        }
+        if (!removed && !changed) return false
+        persistVolumes()
+        if (changed) scheduleLibrarySave()
+        scheduleAutoSync()
+        return true
+    }
+
+    fun allVolumeNames(): List<String> {
+        val merged = LinkedHashSet<String>()
+        merged.addAll(volumes.map { it.trim() }.filter { it.isNotEmpty() })
+        articles.forEach { val v = it.volume.trim(); if (v.isNotEmpty()) merged.add(v) }
+        return merged.sorted()
+    }
+
+    private fun persistVolumes() {
+        val snapshot = volumes.toList()
+        scope.launch {
+            withContext(Dispatchers.IO) { repo.saveVolumes(snapshot) }
+        }
     }
 
     fun deleteEmptyArticles(onDone: (Int) -> Unit = {}) {

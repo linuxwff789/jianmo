@@ -24,6 +24,7 @@ class WorkspaceRepository(context: Context) {
     private val imagesDir: File = File(baseDir, "images").also { it.mkdirs() }
     private val historyDir: File = File(baseDir, "history").also { it.mkdirs() }
     private val statsFile: File = File(baseDir, "stats.json")
+    private val volumesFile: File = File(baseDir, "volumes.json")
     private val backupsDir: File = File(baseDir, "backups").also { it.mkdirs() }
     private val libraryFile: File = File(baseDir, "library.json")
     private val syncBaseFile: File = File(baseDir, ".sync.json")
@@ -83,6 +84,30 @@ class WorkspaceRepository(context: Context) {
             }
             root.put("articles", arr)
             atomicWriteText(libraryFile, root.toString(2))
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun loadVolumes(): MutableList<String> {
+        if (!volumesFile.exists()) return mutableListOf()
+        return try {
+            val arr = JSONArray(volumesFile.readText(Charsets.UTF_8))
+            val list = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val v = arr.optString(i, "").trim()
+                if (v.isNotEmpty() && v !in list) list.add(v)
+            }
+            list
+        } catch (_: Throwable) {
+            mutableListOf()
+        }
+    }
+
+    fun saveVolumes(volumes: List<String>) {
+        try {
+            val arr = JSONArray()
+            volumes.map { it.trim() }.filter { it.isNotEmpty() }.distinct().forEach { arr.put(it) }
+            atomicWriteText(volumesFile, arr.toString(2))
         } catch (_: Throwable) {
         }
     }
@@ -200,7 +225,7 @@ class WorkspaceRepository(context: Context) {
                 counter++
             }
             val target = File(backupsDir, name)
-            val roots = listOf(libraryFile, statsFile, articlesDir, imagesDir, historyDir)
+            val roots = listOf(libraryFile, statsFile, volumesFile, articlesDir, imagesDir, historyDir)
             ZipOutputStream(FileOutputStream(target)).use { zos ->
                 fun addFile(file: File) {
                     if (!file.isFile) return
@@ -250,6 +275,7 @@ class WorkspaceRepository(context: Context) {
             historyDir.deleteRecursively(); historyDir.mkdirs()
             libraryFile.delete()
             statsFile.delete()
+            volumesFile.delete()
             syncBaseFile.delete()
             val rootPath = baseDir.canonicalPath + File.separator
             ZipInputStream(source.inputStream()).use { zis ->

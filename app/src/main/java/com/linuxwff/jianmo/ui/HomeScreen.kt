@@ -3,6 +3,7 @@ package com.linuxwff.jianmo.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -149,6 +150,10 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
     var volumeDraft by remember { mutableStateOf("") }
     var showDeleteEmptyConfirm by remember { mutableStateOf(false) }
     var showMergeConfirm by remember { mutableStateOf(false) }
+    var showVolumeManager by remember { mutableStateOf(false) }
+    var volumeEditMode by remember { mutableStateOf<String?>(null) }
+    var volumeNameDraft by remember { mutableStateOf("") }
+    var pendingDeleteVolume by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val collapsedVolumes = remember { mutableStateMapOf<String, Boolean>() }
     val summaries = remember { mutableStateMapOf<String, String>() }
@@ -222,6 +227,13 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                     size = 38.dp,
                 )
                 DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }, containerColor = colors.card) {
+                    DropdownMenuItem(
+                        text = { Text("卷管理") },
+                        onClick = {
+                            showMore = false
+                            showVolumeManager = true
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text("简洁列表模式") },
                         trailingIcon = {
@@ -458,13 +470,29 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
             title = { Text("移动到卷") },
             text = {
                 Column {
-                    Text("输入卷名，留空表示移出卷：", fontSize = 12.5.sp, color = colors.secondary)
+                    Text("输入卷名，留空表示移出卷（可在「卷管理」中新建/重命名/删除卷）：", fontSize = 12.5.sp, color = colors.secondary)
                     Spacer(Modifier.height(10.dp))
                     FlatField(
                         value = volumeDraft,
                         onValueChange = { volumeDraft = it },
                         placeholder = "例如：卷一",
                     )
+                    val names = app.allVolumeNames()
+                    if (names.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            names.forEach { name ->
+                                TagButton(
+                                    label = name,
+                                    selected = volumeDraft.trim() == name,
+                                    onClick = { volumeDraft = name },
+                                )
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -480,6 +508,116 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { showVolumeDialog = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showVolumeManager) {
+        val names = app.allVolumeNames()
+        AlertDialog(
+            onDismissRequest = { showVolumeManager = false },
+            containerColor = colors.card,
+            title = { Text("卷管理") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (names.isEmpty()) {
+                        Text("暂无卷，点击下方「新建卷」创建", fontSize = 14.sp, color = colors.secondary)
+                    }
+                    names.forEach { name ->
+                        val count = app.visibleArticles.count { it.volume.trim() == name }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(name, fontSize = 15.sp, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("$count 篇文章", fontSize = 11.5.sp, color = colors.secondary)
+                            }
+                            TextButton(onClick = {
+                                volumeEditMode = "rename:$name"
+                                volumeNameDraft = name
+                            }) { Text("重命名") }
+                            TextButton(onClick = { pendingDeleteVolume = name }) {
+                                Text("删除", color = Color(0xFFFF3B30))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = {
+                        volumeEditMode = "new"
+                        volumeNameDraft = ""
+                    }) { Text("新建卷") }
+                    TextButton(onClick = { showVolumeManager = false }) { Text("关闭") }
+                }
+            },
+        )
+    }
+
+    val editMode = volumeEditMode
+    if (editMode != null) {
+        val isNew = editMode == "new"
+        AlertDialog(
+            onDismissRequest = { volumeEditMode = null },
+            containerColor = colors.card,
+            title = { Text(if (isNew) "新建卷" else "重命名卷") },
+            text = {
+                Column {
+                    Text(if (isNew) "输入新卷名称：" else "输入新的卷名称，卷内文章会一起移动：", fontSize = 12.5.sp, color = colors.secondary)
+                    Spacer(Modifier.height(10.dp))
+                    FlatField(
+                        value = volumeNameDraft,
+                        onValueChange = { volumeNameDraft = it },
+                        placeholder = "例如：卷一",
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val draft = volumeNameDraft
+                    val ok = if (isNew) {
+                        app.createVolume(draft)
+                    } else {
+                        app.renameVolume(editMode.removePrefix("rename:"), draft)
+                    }
+                    if (ok) {
+                        app.toast(if (isNew) "已创建卷" else "已重命名卷")
+                        volumeEditMode = null
+                    } else {
+                        app.toast("卷名无效或已存在")
+                    }
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { volumeEditMode = null }) { Text("取消") }
+            },
+        )
+    }
+
+    val deleteVol = pendingDeleteVolume
+    if (deleteVol != null) {
+        val count = app.visibleArticles.count { it.volume.trim() == deleteVol }
+        AlertDialog(
+            onDismissRequest = { pendingDeleteVolume = null },
+            containerColor = colors.card,
+            title = { Text("删除卷") },
+            text = { Text("确定删除卷《$deleteVol》吗？卷内 $count 篇文章会移到未分组，文章本身不会被删除。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    app.deleteVolume(deleteVol)
+                    pendingDeleteVolume = null
+                    app.toast("已删除卷")
+                }) { Text("删除", color = Color(0xFFFF3B30)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteVolume = null }) { Text("取消") }
             },
         )
     }
