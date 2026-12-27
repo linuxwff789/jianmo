@@ -20,6 +20,13 @@ import java.util.Locale
 import java.util.UUID
 
 data class HistoryEntry(val timestamp: Long, val text: String)
+data class RecoverEntry(
+    val sourceId: String,
+    val title: String,
+    val timestamp: Long,
+    val text: String,
+    val kind: String,
+)
 
 class WorkspaceRepository(context: Context) {
     private val baseDir: File =
@@ -30,6 +37,7 @@ class WorkspaceRepository(context: Context) {
     private val statsFile: File = File(baseDir, "stats.json")
     private val volumesFile: File = File(baseDir, "volumes.json")
     private val backupsDir: File = File(baseDir, "backups").also { it.mkdirs() }
+    private val cacheDir: File = File(baseDir, "cache").also { it.mkdirs() }
     private val libraryFile: File = File(baseDir, "library.json")
     private val syncBaseFile: File = File(baseDir, ".sync.json")
 
@@ -190,6 +198,66 @@ class WorkspaceRepository(context: Context) {
             File(historyDir, id).deleteRecursively()
         } catch (_: Throwable) {
         }
+    }
+
+    fun listAllSnapshots(): List<RecoverEntry> {
+        val result = ArrayList<RecoverEntry>()
+        try {
+            val titles = HashMap<String, String>()
+            val knownIds = HashSet<String>()
+            for (a in loadLibrary()) {
+                titles[a.id] = a.title.ifBlank { "未命名" }
+                knownIds.add(a.id)
+            }
+            historyDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+                val id = dir.name
+                val title = titles[id] ?: "未命名"
+                dir.listFiles { f -> f.isFile && f.name.endsWith(".md") }?.forEach { f ->
+                    try {
+                        val text = f.readText(Charsets.UTF_8)
+                        if (text.isNotBlank()) {
+                            val ts = f.nameWithoutExtension.toLongOrNull() ?: f.lastModified()
+                            result.add(RecoverEntry(id, title, ts, text, "历史"))
+                        }
+                    } catch (_: Throwable) {}
+                }
+            }
+            articlesDir.listFiles { f -> f.isFile && f.name.endsWith(".md") }?.forEach { f ->
+                val id = f.nameWithoutExtension
+                if (id !in knownIds) {
+                    try {
+                        val text = f.readText(Charsets.UTF_8)
+                        if (text.isNotBlank()) {
+                            result.add(RecoverEntry(id, "未命名（孤立正文）", f.lastModified(), text, "孤立"))
+                        }
+                    } catch (_: Throwable) {}
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return result.sortedByDescending { it.timestamp }.take(200)
+    }
+
+    fun writeCache(id: String, text: String) {
+        try {
+            cacheDir.mkdirs()
+            atomicWriteText(File(cacheDir, "$id.md"), text)
+        } catch (_: Throwable) {}
+    }
+
+    fun readCache(id: String): Pair<Long, String>? {
+        return try {
+            val f = File(cacheDir, "$id.md")
+            if (!f.isFile) return null
+            val text = f.readText(Charsets.UTF_8)
+            if (text.isEmpty()) null else f.lastModified() to text
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun deleteCache(id: String) {
+        try { File(cacheDir, "$id.md").delete() } catch (_: Throwable) {}
     }
 
     fun loadStats(): Map<String, Int> {

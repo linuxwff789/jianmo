@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -42,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +85,7 @@ import com.linuxwff.jianmo.editor.MdBlock
 import com.linuxwff.jianmo.editor.adjustMarksOnEdit
 import com.linuxwff.jianmo.editor.clipShiftMarks
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -166,8 +169,16 @@ fun MarkdownEditor(
     sensitiveWords: List<String> = emptyList(),
     imageCornerRadius: Int = 12,
     header: (@Composable () -> Unit)? = null,
+    onScrollPosition: (Int) -> Unit = {},
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            listState.firstVisibleItemIndex * 100000 + listState.firstVisibleItemScrollOffset
+        }.collect { onScrollPosition(it) }
+    }
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = horizontalMargin.dp, vertical = 6.dp),
     ) {

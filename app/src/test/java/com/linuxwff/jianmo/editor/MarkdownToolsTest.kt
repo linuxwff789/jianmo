@@ -94,6 +94,14 @@ class MarkdownToolsTest {
         assertEquals(listOf("草稿", "——简墨", "第二条"), MarkdownTools.parseQuickSnippets(" 草稿 \n\n——简墨\n第二条\n草稿"))
         assertEquals(emptyList<String>(), MarkdownTools.parseQuickSnippets(" \n \n"))
     }
+
+    @Test fun dateTimeAndAutoBlankLine() {
+        assertTrue(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}").matches(MarkdownTools.dateTimeText(1798334388000L)))
+        assertEquals("a\n\nb" to 3, MarkdownTools.autoBlankLineEdit("ab", "a\nb", 2))
+        assertEquals(null, MarkdownTools.autoBlankLineEdit("ab", "a\nb", 1))
+        assertEquals(null, MarkdownTools.autoBlankLineEdit("ab", "abc", 2))
+    }
+
 }
 
 object MarkdownCodecRoundTripTestHelpers {

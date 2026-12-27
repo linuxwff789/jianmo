@@ -47,6 +47,8 @@ class AppState(context: Context) {
     var syncEpoch by mutableIntStateOf(0)
     var syncRunning by mutableStateOf(false)
     var currentMarkdownProvider: (() -> String?)? = null
+    var dualPane by mutableStateOf(false)
+    var secondArticleId by mutableStateOf<String?>(null)
 
     private var librarySaveJob: Job? = null
     private var autoSyncJob: Job? = null

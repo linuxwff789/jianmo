@@ -75,6 +75,62 @@ class AppPreferences(context: Context) {
             prefs.edit().putString(KEY_FONT_MODE, v).apply()
         }
 
+    private var _hideStatusBar by mutableStateOf(prefs.getBoolean(KEY_HIDE_STATUS_BAR, false))
+    var hideStatusBar: Boolean
+        get() = _hideStatusBar
+        set(v) {
+            _hideStatusBar = v
+            prefs.edit().putBoolean(KEY_HIDE_STATUS_BAR, v).apply()
+        }
+
+    private var _keepScreenOn by mutableStateOf(prefs.getBoolean(KEY_KEEP_SCREEN_ON, false))
+    var keepScreenOn: Boolean
+        get() = _keepScreenOn
+        set(v) {
+            _keepScreenOn = v
+            prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, v).apply()
+        }
+
+    private var _hideTopBarOnScroll by mutableStateOf(prefs.getBoolean(KEY_HIDE_TOP_BAR_ON_SCROLL, false))
+    var hideTopBarOnScroll: Boolean
+        get() = _hideTopBarOnScroll
+        set(v) {
+            _hideTopBarOnScroll = v
+            prefs.edit().putBoolean(KEY_HIDE_TOP_BAR_ON_SCROLL, v).apply()
+        }
+
+    private var _newArticleCursor by mutableStateOf(prefs.getString(KEY_NEW_ARTICLE_CURSOR, "title") ?: "title")
+    var newArticleCursor: String
+        get() = _newArticleCursor
+        set(v) {
+            _newArticleCursor = v
+            prefs.edit().putString(KEY_NEW_ARTICLE_CURSOR, v).apply()
+        }
+
+    private var _autoBlankLineOnNewline by mutableStateOf(prefs.getBoolean(KEY_AUTO_BLANK_LINE, false))
+    var autoBlankLineOnNewline: Boolean
+        get() = _autoBlankLineOnNewline
+        set(v) {
+            _autoBlankLineOnNewline = v
+            prefs.edit().putBoolean(KEY_AUTO_BLANK_LINE, v).apply()
+        }
+
+    private var _appLock by mutableStateOf(prefs.getBoolean(KEY_APP_LOCK, false))
+    var appLock: Boolean
+        get() = _appLock
+        set(v) {
+            _appLock = v
+            prefs.edit().putBoolean(KEY_APP_LOCK, v).apply()
+        }
+
+    private var _appLockPin by mutableStateOf(prefs.getString(KEY_APP_LOCK_PIN, "1234") ?: "1234")
+    var appLockPin: String
+        get() = _appLockPin
+        set(v) {
+            _appLockPin = v
+            prefs.edit().putString(KEY_APP_LOCK_PIN, v).apply()
+        }
+
     private var _listSortMode by mutableStateOf(prefs.getString(KEY_LIST_SORT_MODE, "updated_desc") ?: "updated_desc")
     var listSortMode: String
         get() = _listSortMode
@@ -266,6 +322,13 @@ class AppPreferences(context: Context) {
         private const val KEY_COMPACT_LIST = "compact_list"
         private const val KEY_IMAGE_CORNER = "image_corner_radius"
         private const val KEY_LIST_SORT_MODE = "list_sort_mode"
+        private const val KEY_HIDE_STATUS_BAR = "hide_status_bar"
+        private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+        private const val KEY_HIDE_TOP_BAR_ON_SCROLL = "hide_top_bar_on_scroll"
+        private const val KEY_NEW_ARTICLE_CURSOR = "new_article_cursor"
+        private const val KEY_AUTO_BLANK_LINE = "auto_blank_line"
+        private const val KEY_APP_LOCK = "app_lock"
+        private const val KEY_APP_LOCK_PIN = "app_lock_pin"
         private const val KEY_LIST_TIME_TYPE = "list_time_type"
         private const val KEY_SHOW_VOLUME_COUNT = "show_volume_count"
         private const val KEY_AUTO_DELETE = "auto_delete_symbols"

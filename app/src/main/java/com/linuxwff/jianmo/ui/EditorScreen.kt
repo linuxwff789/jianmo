@@ -82,6 +82,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -105,6 +107,7 @@ import androidx.compose.ui.unit.sp
 import com.linuxwff.jianmo.AppScreen
 import com.linuxwff.jianmo.AppState
 import com.linuxwff.jianmo.data.HistoryEntry
+import com.linuxwff.jianmo.data.RecoverEntry
 import com.linuxwff.jianmo.editor.BlockKind
 import com.linuxwff.jianmo.editor.InlineStyle
 import com.linuxwff.jianmo.editor.MarkdownEditorState
@@ -146,6 +149,14 @@ fun EditorScreen(
     var showImages by remember { mutableStateOf(false) }
     var imageFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var pendingDeleteImage by remember { mutableStateOf<String?>(null) }
+    var showSecondPicker by remember { mutableStateOf(false) }
+    var topBarHidden by remember(articleId) { mutableStateOf(false) }
+    var showWriteCache by remember { mutableStateOf(false) }
+    var cacheInfo by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var showUltimateRecover by remember { mutableStateOf(false) }
+    var recoverEntries by remember { mutableStateOf<List<RecoverEntry>>(emptyList()) }
+    var showTimeMachine by remember { mutableStateOf(false) }
+    var timeEntries by remember { mutableStateOf<List<RecoverEntry>>(emptyList()) }
     var showLinkDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showFindReplace by remember { mutableStateOf(false) }
@@ -253,6 +264,27 @@ fun EditorScreen(
         }
     }
 
+    fun openDual(secondId: String) {
+        val src = currentSource()
+        if (src != baselineRef[0]) {
+            baselineRef[0] = src
+            try {
+                app.repo.writeBody(articleId, src)
+            } catch (_: Throwable) {}
+        }
+        app.secondArticleId = secondId
+        app.dualPane = true
+    }
+
+    LaunchedEffect(articleId, editorState) {
+        snapshotFlow {
+            if (latestFormat.value == "text") latestText.value else latestEditor.value.version
+        }.collectLatest {
+            delay(220)
+            withContext(Dispatchers.IO) { app.repo.writeCache(articleId, currentSource()) }
+        }
+    }
+
     LaunchedEffect(articleId, editorState) {
         snapshotFlow {
             if (latestFormat.value == "text") latestText.value else latestEditor.value.version
@@ -283,6 +315,21 @@ fun EditorScreen(
         }
     }
 
+    LaunchedEffect(articleId) {
+        if ((initialMeta?.title.isNullOrBlank()) && initialBody.isBlank()) {
+            delay(350)
+            if (app.prefs.newArticleCursor == "body") {
+                if (format == "text") {
+                    try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
+                } else {
+                    editorState.requestFocusId = editorState.blocks.firstOrNull()?.id
+                }
+            } else {
+                try { titleFocusRequester.requestFocus() } catch (_: Throwable) {}
+            }
+        }
+    }
+
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -299,6 +346,8 @@ fun EditorScreen(
     val canEdit = editing && !locked
     val currentPlainText = if (format == "text") textBody else editorState.plainText()
     val wordCount = MarkdownTools.countWords(currentPlainText, app.prefs.wordCountMode)
+    val titleFocusRequester = remember(articleId) { FocusRequester() }
+    val bodyFocusRequester = remember(articleId) { FocusRequester() }
 
     val titleField: @Composable () -> Unit = {
         BasicTextField(
@@ -320,6 +369,7 @@ fun EditorScreen(
             cursorBrush = SolidColor(colors.accent),
             modifier = Modifier
                 .fillMaxWidth()
+                .focusRequester(titleFocusRequester)
                 .padding(horizontal = if (format == "markdown") 6.dp else 24.dp)
                 .padding(top = 10.dp, bottom = 14.dp),
             decorationBox = { inner ->
@@ -344,6 +394,7 @@ fun EditorScreen(
             .background(paperBackground(colors, app.prefs.paperStyle))
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
+        if (!(app.prefs.hideTopBarOnScroll && topBarHidden)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -464,6 +515,24 @@ fun EditorScreen(
                         },
                     )
                     DropdownMenuItem(
+                        text = { Text("第二编辑器") },
+                        leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                        onClick = { showMore = false; showSecondPicker = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("双栏模式") },
+                        leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                        onClick = {
+                            showMore = false
+                            val sid = app.secondArticleId
+                            if (sid != null && sid != articleId && app.articles.any { it.id == sid && !it.deleted }) {
+                                openDual(sid)
+                            } else {
+                                showSecondPicker = true
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text("历史记录") },
                         leadingIcon = { Icon(Icons.Outlined.History, null) },
                         onClick = {
@@ -525,6 +594,39 @@ fun EditorScreen(
                         onClick = { showMore = false; showDeleteDialog = true },
                     )
                     DropdownMenuItem(
+                        text = { Text("写作缓存") },
+                        leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                        onClick = {
+                            showMore = false
+                            scope.launch {
+                                cacheInfo = withContext(Dispatchers.IO) { app.repo.readCache(articleId) }
+                                showWriteCache = true
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("终极找回文章") },
+                        leadingIcon = { Icon(Icons.Outlined.History, null) },
+                        onClick = {
+                            showMore = false
+                            scope.launch {
+                                recoverEntries = withContext(Dispatchers.IO) { app.repo.listAllSnapshots() }
+                                showUltimateRecover = true
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("时光机") },
+                        leadingIcon = { Icon(Icons.Outlined.History, null) },
+                        onClick = {
+                            showMore = false
+                            scope.launch {
+                                timeEntries = withContext(Dispatchers.IO) { app.repo.listAllSnapshots() }
+                                showTimeMachine = true
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text("图片资源") },
                         leadingIcon = { Icon(Icons.Outlined.Image, null) },
                         onClick = {
@@ -551,6 +653,7 @@ fun EditorScreen(
                 }
             }
         }
+        }
 
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.End) {
             if (locked) {
@@ -562,10 +665,14 @@ fun EditorScreen(
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (format == "text") {
+                val textScroll = rememberScrollState()
+                LaunchedEffect(textScroll.value, app.prefs.hideTopBarOnScroll) {
+                    topBarHidden = app.prefs.hideTopBarOnScroll && textScroll.value > 100
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(textScroll),
                 ) {
                     titleField()
                     PlainTextEditor(
@@ -591,6 +698,8 @@ fun EditorScreen(
                     autoPair = app.prefs.autoPair,
                     autoDeleteSymbols = app.prefs.autoDeleteSymbols,
                     sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
+                    focusRequester = bodyFocusRequester,
+                    autoBlankLineOnNewline = app.prefs.autoBlankLineOnNewline,
                     onSelectionChange = { sourceSelection = it },
                     )
                 }
@@ -612,6 +721,7 @@ fun EditorScreen(
                     sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
                     imageCornerRadius = app.prefs.imageCornerRadius,
                     header = { titleField() },
+                    onScrollPosition = { pos -> topBarHidden = app.prefs.hideTopBarOnScroll && pos > 100 },
                 )
             }
         }
@@ -667,6 +777,163 @@ fun EditorScreen(
                 enabled = editing && !locked && (if (format == "text") textRedo.isNotEmpty() else editorState.canRedo()),
             )
         }
+    }
+
+    if (showSecondPicker) {
+        val candidates = app.visibleArticles.filter { it.id != articleId }
+        AlertDialog(
+            onDismissRequest = { showSecondPicker = false },
+            containerColor = colors.card,
+            title = { Text("选择第二编辑器文章") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    if (candidates.isEmpty()) {
+                        Text("没有其他文章，可先在篇章列表中新建文章", fontSize = 14.sp, color = colors.secondary)
+                    }
+                    candidates.forEach { meta ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = meta.title.ifBlank { "<未命名>" },
+                                fontSize = 14.sp,
+                                color = colors.ink,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = {
+                                showSecondPicker = false
+                                openDual(meta.id)
+                            }) { Text("打开") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSecondPicker = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showWriteCache) {
+        val info = cacheInfo
+        AlertDialog(
+            onDismissRequest = { showWriteCache = false },
+            containerColor = colors.card,
+            title = { Text("写作缓存") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (info == null) {
+                        Text("暂无写作缓存", fontSize = 14.sp, color = colors.secondary)
+                    } else {
+                        Text("缓存时间：${MarkdownTools.formatTimestamp(info.first)}", fontSize = 12.sp, color = colors.secondary)
+                        Text(info.second.take(400), fontSize = 13.sp, color = colors.ink, maxLines = 8)
+                    }
+                }
+            },
+            confirmButton = {
+                Row {
+                    if (info != null) {
+                        TextButton(onClick = {
+                            applySource(info.second)
+                            showWriteCache = false
+                            app.toast("已恢复写作缓存")
+                        }) { Text("恢复缓存") }
+                        TextButton(onClick = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { app.repo.deleteCache(articleId) }
+                                showWriteCache = false
+                                app.toast("已删除写作缓存")
+                            }
+                        }) { Text("删除缓存", color = Color(0xFFFF3B30)) }
+                    }
+                    TextButton(onClick = { showWriteCache = false }) { Text("关闭") }
+                }
+            },
+        )
+    }
+
+    if (showUltimateRecover) {
+        AlertDialog(
+            onDismissRequest = { showUltimateRecover = false },
+            containerColor = colors.card,
+            title = { Text("终极找回文章") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    if (recoverEntries.isEmpty()) {
+                        Text("没有可找回的历史快照或孤立正文", fontSize = 14.sp, color = colors.secondary)
+                    }
+                    recoverEntries.forEach { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(entry.title, fontSize = 13.5.sp, color = colors.ink, maxLines = 1)
+                                Text("${MarkdownTools.formatTimestamp(entry.timestamp)} · ${entry.kind}", fontSize = 11.sp, color = colors.secondary)
+                                Text(entry.text.replace("\n", " ").take(60), fontSize = 11.sp, color = colors.secondary, maxLines = 1)
+                            }
+                            TextButton(onClick = {
+                                showUltimateRecover = false
+                                app.importTextDocument("${entry.title}（找回）".take(24), entry.text)
+                            }) { Text("恢复") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showUltimateRecover = false }) { Text("关闭") }
+            },
+        )
+    }
+
+    if (showTimeMachine) {
+        AlertDialog(
+            onDismissRequest = { showTimeMachine = false },
+            containerColor = colors.card,
+            title = { Text("时光机") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    if (timeEntries.isEmpty()) {
+                        Text("暂无历史时光记录", fontSize = 14.sp, color = colors.secondary)
+                    }
+                    timeEntries.forEach { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(entry.title, fontSize = 13.5.sp, color = colors.ink, maxLines = 1)
+                                Text("${MarkdownTools.formatTimestamp(entry.timestamp)} · ${entry.kind}", fontSize = 11.sp, color = colors.secondary)
+                                Text(entry.text.replace("\n", " ").take(60), fontSize = 11.sp, color = colors.secondary, maxLines = 1)
+                            }
+                            if (entry.sourceId == articleId) {
+                                TextButton(onClick = {
+                                    showTimeMachine = false
+                                    applySource(entry.text)
+                                    app.toast("已回到该时间点")
+                                }) { Text("还原") }
+                            } else {
+                                TextButton(onClick = {
+                                    showTimeMachine = false
+                                    app.importTextDocument("${entry.title}（时光机）".take(26), entry.text)
+                                }) { Text("打开副本") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTimeMachine = false }) { Text("关闭") }
+            },
+        )
     }
 
     if (showImages) {
@@ -996,6 +1263,7 @@ private fun QuickInputBar(customSnippets: List<String>, onInsert: (String) -> Un
         TagButton(label = "时间", selected = false, onClick = { onInsert(MarkdownTools.timeText()) })
         TagButton(label = "日期", selected = false, onClick = { onInsert(MarkdownTools.dateText()) })
         TagButton(label = "星期", selected = false, onClick = { onInsert(MarkdownTools.weekdayText()) })
+        TagButton(label = "日期时间", selected = false, onClick = { onInsert(MarkdownTools.dateTimeText()) })
         customSnippets.forEach { snippet ->
             val label = snippet.replace("\n", " ").let { if (it.length > 12) it.take(12) + "…" else it }
             TagButton(label = label, selected = false, onClick = { onInsert(snippet) })
@@ -1004,7 +1272,7 @@ private fun QuickInputBar(customSnippets: List<String>, onInsert: (String) -> Un
 }
 
 @Composable
-private fun PlainTextEditor(
+internal fun PlainTextEditor(
     text: String,
     onTextChange: (String) -> Unit,
     readOnly: Boolean,
@@ -1017,6 +1285,8 @@ private fun PlainTextEditor(
     autoPair: Boolean,
     autoDeleteSymbols: Boolean,
     sensitiveWords: List<String> = emptyList(),
+    focusRequester: FocusRequester? = null,
+    autoBlankLineOnNewline: Boolean = false,
     onSelectionChange: (TextRange) -> Unit = {},
 ) {
     val indentFirstLineSp = if (firstLineIndent) fontSize * 2f else 0f
@@ -1058,10 +1328,20 @@ private fun PlainTextEditor(
             } else {
                 null
             }
+            val blank = if (autoBlankLineOnNewline && paired == null) {
+                MarkdownTools.autoBlankLineEdit(previous, nv.text, nv.selection.start)
+            } else {
+                null
+            }
             if (paired != null) {
                 onTextChange(paired.first)
                 val ann = buildPlain(paired.first)
                 tfv = TextFieldValue(ann, selection = TextRange(paired.second.coerceIn(0, paired.first.length)))
+                onSelectionChange(tfv.selection)
+            } else if (blank != null) {
+                onTextChange(blank.first)
+                val ann = buildPlain(blank.first)
+                tfv = TextFieldValue(ann, selection = TextRange(blank.second.coerceIn(0, blank.first.length)))
                 onSelectionChange(tfv.selection)
             } else {
                 onTextChange(nv.text)
@@ -1080,6 +1360,7 @@ private fun PlainTextEditor(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 420.dp)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .padding(horizontal = horizontalMargin.dp, vertical = 6.dp),
     )
 }

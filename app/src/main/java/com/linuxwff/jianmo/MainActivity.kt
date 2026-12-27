@@ -3,13 +3,13 @@ package com.linuxwff.jianmo
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.linuxwff.jianmo.data.AppPreferences
 import com.linuxwff.jianmo.ui.JianMoRoot
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private lateinit var appState: AppState
 
     override fun onCreate(savedInstanceState: Bundle?) {

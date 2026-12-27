@@ -61,6 +61,8 @@ fun SettingsScreen(app: AppState) {
     var snippetDraft by remember { mutableStateOf("") }
     var showSensitiveDialog by remember { mutableStateOf(false) }
     var sensitiveDraft by remember { mutableStateOf("") }
+    var showPinDialog by remember { mutableStateOf(false) }
+    var pinDraft by remember { mutableStateOf("") }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) app.importFromUri(uri)
     }
@@ -86,7 +88,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.3.3.7",
+                    title = "简墨 v0.3.4.0",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -363,15 +365,107 @@ fun SettingsScreen(app: AppState) {
                 )
             }
 
+            SectionLabel("窗口与安全")
+            GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                SettingSwitchRow(
+                    title = "隐藏状态栏",
+                    subtitle = "隐藏系统状态栏，获得更沉浸的写作界面",
+                    checked = app.prefs.hideStatusBar,
+                    onCheckedChange = { app.prefs.hideStatusBar = it },
+                )
+                CardDivider()
+                SettingSwitchRow(
+                    title = "滚动隐藏顶栏",
+                    subtitle = "向下滚动正文时自动隐藏编辑页顶栏",
+                    checked = app.prefs.hideTopBarOnScroll,
+                    onCheckedChange = { app.prefs.hideTopBarOnScroll = it },
+                )
+                CardDivider()
+                SettingSwitchRow(
+                    title = "屏幕常亮",
+                    subtitle = "写作时保持屏幕不熄灭",
+                    checked = app.prefs.keepScreenOn,
+                    onCheckedChange = { app.prefs.keepScreenOn = it },
+                )
+                CardDivider()
+                SettingSwitchRow(
+                    title = "换行时自动插入空行",
+                    subtitle = "纯文本/双栏模式按回车时额外插入一个空行",
+                    checked = app.prefs.autoBlankLineOnNewline,
+                    onCheckedChange = { app.prefs.autoBlankLineOnNewline = it },
+                )
+                CardDivider()
+                SettingSwitchRow(
+                    title = "指纹锁",
+                    subtitle = "启动应用时需要指纹或应用锁密码解锁",
+                    checked = app.prefs.appLock,
+                    onCheckedChange = { app.prefs.appLock = it },
+                )
+                CardDivider()
+                SettingRow(
+                    title = "应用锁密码",
+                    subtitle = "4-8 位数字，默认 1234",
+                    showChevron = true,
+                    onClick = {
+                        pinDraft = app.prefs.appLockPin
+                        showPinDialog = true
+                    },
+                )
+                CardDivider()
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(text = "新文章默认光标位置", fontSize = 16.sp, color = colors.ink)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TagButton(label = "标题", selected = app.prefs.newArticleCursor == "title", onClick = { app.prefs.newArticleCursor = "title" })
+                        TagButton(label = "正文", selected = app.prefs.newArticleCursor == "body", onClick = { app.prefs.newArticleCursor = "body" })
+                    }
+                }
+            }
+
             SectionLabel("关于")
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.3.3.7 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
+                    subtitle = "0.3.4.0 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }
         }
+    }
+
+    if (showPinDialog) {
+        AlertDialog(
+            onDismissRequest = { showPinDialog = false },
+            containerColor = colors.card,
+            title = { Text("应用锁密码") },
+            text = {
+                Column {
+                    Text("请输入 4-8 位数字作为应用锁密码：", fontSize = 12.5.sp, color = colors.secondary)
+                    Spacer(Modifier.height(10.dp))
+                    FlatField(
+                        value = pinDraft,
+                        onValueChange = { pinDraft = it.filter { ch -> ch.isDigit() }.take(8) },
+                        placeholder = "例如：1234",
+                        password = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val cleaned = pinDraft.filter { it.isDigit() }
+                    if (cleaned.length < 4) {
+                        app.toast("密码至少需要 4 位数字")
+                    } else {
+                        app.prefs.appLockPin = cleaned
+                        showPinDialog = false
+                        app.toast("应用锁密码已更新")
+                    }
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPinDialog = false }) { Text("取消") }
+            },
+        )
     }
 
     if (showSensitiveDialog) {

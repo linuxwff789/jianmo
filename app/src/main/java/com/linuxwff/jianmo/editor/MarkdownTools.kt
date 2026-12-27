@@ -165,4 +165,13 @@ object MarkdownTools {
     }
     fun parseQuickSnippets(raw: String): List<String> =
         raw.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    fun dateTimeText(ts: Long = System.currentTimeMillis()): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(ts))
+
+    fun autoBlankLineEdit(oldText: String, newText: String, newCursor: Int): Pair<String, Int>? {
+        if (newText.length != oldText.length + 1) return null
+        if (newCursor <= 0 || newCursor > newText.length) return null
+        if (newText[newCursor - 1] != '\n') return null
+        return (newText.substring(0, newCursor) + "\n" + newText.substring(newCursor)) to (newCursor + 1)
+    }
 }
