@@ -349,6 +349,18 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         }
     }
 
+    fun insertTextAtCursor(snippet: String): Boolean {
+        val b = activeBlock() ?: return false
+        if (!b.isTextual) return false
+        val n = b.text.length
+        val (newText, newCursor) = MarkdownTools.insertAtCursor(b.text, selection.min, selection.max, snippet)
+        val newMarks = adjustMarksOnEdit(b.text, b.marks, newText)
+        updateBlock(b.copy(text = newText, marks = newMarks), forceUndo = true)
+        selection = TextRange(newCursor.coerceIn(0, newText.length))
+        requestFocusId = b.id
+        return true
+    }
+
     fun applyLink(url: String) {
         val b = activeBlock() ?: return
         if (!b.isTextual) return

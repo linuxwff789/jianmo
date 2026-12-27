@@ -74,4 +74,21 @@ object MarkdownTools {
 
     fun formatTimestamp(ts: Long): String =
         java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(java.util.Date(ts))
+
+    fun insertAtCursor(text: String, start: Int, end: Int, snippet: String): Pair<String, Int> {
+        val n = text.length
+        val s = minOf(start, end).coerceIn(0, n)
+        val e = maxOf(start, end).coerceIn(s, n)
+        val updated = text.substring(0, s) + snippet + text.substring(e)
+        return updated to (s + snippet.length)
+    }
+
+    fun timeText(ts: Long = System.currentTimeMillis()): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(ts))
+
+    fun dateText(ts: Long = System.currentTimeMillis()): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(java.util.Date(ts))
+
+    fun weekdayText(ts: Long = System.currentTimeMillis()): String =
+        java.text.SimpleDateFormat("EEEE", Locale.CHINA).format(java.util.Date(ts))
 }

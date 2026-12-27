@@ -58,7 +58,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.3.2.1",
+                    title = "简墨 v0.3.2.2",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -201,6 +201,13 @@ fun SettingsScreen(app: AppState) {
             SectionLabel("编辑与复制")
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingSwitchRow(
+                    title = "快捷输入栏",
+                    subtitle = "在编辑器下方显示时间、日期、星期快捷插入按钮",
+                    checked = app.prefs.quickInputBar,
+                    onCheckedChange = { app.prefs.quickInputBar = it },
+                )
+                CardDivider()
+                SettingSwitchRow(
                     title = "复制正文时在段落间加空行",
                     subtitle = "复制正文内容时在段落之间插入空行",
                     checked = app.prefs.copyAddBlankLine,
@@ -220,7 +227,7 @@ fun SettingsScreen(app: AppState) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.3.2.1 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
+                    subtitle = "0.3.2.2 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }

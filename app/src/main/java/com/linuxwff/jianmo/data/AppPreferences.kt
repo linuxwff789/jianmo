@@ -74,6 +74,14 @@ class AppPreferences(context: Context) {
             prefs.edit().putString(KEY_FONT_MODE, v).apply()
         }
 
+    private var _quickInputBar by mutableStateOf(prefs.getBoolean(KEY_QUICK_INPUT_BAR, true))
+    var quickInputBar: Boolean
+        get() = _quickInputBar
+        set(v) {
+            _quickInputBar = v
+            prefs.edit().putBoolean(KEY_QUICK_INPUT_BAR, v).apply()
+        }
+
     private var _copyAddBlankLine by mutableStateOf(prefs.getBoolean(KEY_COPY_BLANK, false))
     var copyAddBlankLine: Boolean
         get() = _copyAddBlankLine
@@ -151,6 +159,7 @@ class AppPreferences(context: Context) {
         private const val KEY_TITLE_FONT_SIZE = "title_font_size"
         private const val KEY_FIRST_LINE_INDENT = "first_line_indent"
         private const val KEY_FONT_MODE = "font_mode"
+        private const val KEY_QUICK_INPUT_BAR = "quick_input_bar"
         private const val KEY_AUTO_SYNC = "auto_sync"
         private const val KEY_WEBDAV_URL = "webdav_url"
         private const val KEY_WEBDAV_USER = "webdav_user"

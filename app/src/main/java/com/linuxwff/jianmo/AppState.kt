@@ -111,6 +111,14 @@ class AppState(context: Context) {
         scheduleLibrarySave()
     }
 
+    fun setLocked(id: String, locked: Boolean) {
+        val idx = articles.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        if (articles[idx].locked == locked) return
+        articles[idx] = articles[idx].copy(locked = locked)
+        scheduleLibrarySave()
+    }
+
     fun saveBody(id: String, markdown: String) {
         val idx = articles.indexOfFirst { it.id == id }
         if (idx < 0) return

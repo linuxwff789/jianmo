@@ -40,6 +40,16 @@ class MarkdownToolsTest {
         assertEquals("正文", MarkdownTools.combineTitleBody("", " 正文 "))
     }
 
+    @Test fun insertAtCursorAndSnippets() {
+        assertEquals("abXYcd" to 4, MarkdownTools.insertAtCursor("abcd", 2, 2, "XY"))
+        assertEquals("aXYd" to 3, MarkdownTools.insertAtCursor("abcd", 3, 1, "XY"))
+        assertEquals("ab" to 2, MarkdownTools.insertAtCursor("ab", 99, 99, ""))
+        val ts = 1798334388000L
+        assertTrue(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}").matches(MarkdownTools.timeText(ts)))
+        assertTrue(Regex("\\d{4}-\\d{2}-\\d{2}").matches(MarkdownTools.dateText(ts)))
+        assertTrue(MarkdownTools.weekdayText(ts).isNotBlank())
+    }
+
     @Test fun markdownInlineRoundTripDoesNotAccumulate() {
         val source = "**粗体** *斜体* ~~删除~~ `code` [链接](https://example.com) _下划线_"
         val once = MarkdownCodecRoundTripTestHelpers.roundTrip(source)

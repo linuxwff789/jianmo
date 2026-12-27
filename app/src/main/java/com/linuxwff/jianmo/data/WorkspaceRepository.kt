@@ -43,6 +43,7 @@ class WorkspaceRepository(context: Context) {
                         updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
                         deleted = o.optBoolean("deleted", false),
                         format = o.optString("format", "text").ifBlank { "text" },
+                        locked = o.optBoolean("locked", false),
                     )
                 )
             }
@@ -67,6 +68,7 @@ class WorkspaceRepository(context: Context) {
                         put("updatedAt", a.updatedAt)
                         put("deleted", a.deleted)
                         put("format", a.format)
+                        put("locked", a.locked)
                     }
                 )
             }

@@ -47,6 +47,8 @@ import androidx.compose.material.icons.outlined.Functions
 import androidx.compose.material.icons.outlined.HorizontalRule
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Redo
@@ -131,6 +133,8 @@ fun EditorScreen(
 
     var title by remember(articleId) { mutableStateOf(initialMeta?.title ?: "") }
     var editing by remember(articleId) { mutableStateOf(true) }
+    var locked by remember(articleId) { mutableStateOf(initialMeta?.locked == true) }
+    var sourceSelection by remember(articleId) { mutableStateOf(TextRange(initialBody.length)) }
     var showMore by remember { mutableStateOf(false) }
     var showLinkDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -163,6 +167,7 @@ fun EditorScreen(
         textUndo = textUndo.dropLast(1)
         textRedo = textRedo + textBody
         textBody = prev
+        sourceSelection = TextRange(prev.length)
         lastTextEditAt = 0L
     }
 
@@ -172,10 +177,15 @@ fun EditorScreen(
         textRedo = textRedo.dropLast(1)
         textUndo = textUndo + textBody
         textBody = next
+        sourceSelection = TextRange(next.length)
         lastTextEditAt = 0L
     }
 
     fun applySource(newSource: String) {
+        if (locked) {
+            app.toast("文章已锁定，请先解锁")
+            return
+        }
         if (newSource == currentSource()) return
         if (format == "text") {
             val now = System.currentTimeMillis()
@@ -185,9 +195,35 @@ fun EditorScreen(
             textRedo = emptyList()
             lastTextEditAt = 0L
             textBody = newSource
+            sourceSelection = TextRange(newSource.length)
         } else {
             textBody = newSource
+            sourceSelection = TextRange(newSource.length)
             mdKey++
+        }
+    }
+
+    fun insertSnippet(snippet: String) {
+        if (locked) {
+            app.toast("文章已锁定，请先解锁")
+            return
+        }
+        if (format == "text") {
+            val (newText, newCursor) = MarkdownTools.insertAtCursor(textBody, sourceSelection.min, sourceSelection.max, snippet)
+            if (newText != textBody) {
+                val now = System.currentTimeMillis()
+                if (now - lastTextEditAt > 800 || textUndo.isEmpty()) {
+                    textUndo = (textUndo + textBody).takeLast(80)
+                }
+                textRedo = emptyList()
+                lastTextEditAt = 0L
+                textBody = newText
+                sourceSelection = TextRange(newCursor)
+            }
+        } else {
+            if (!editorState.insertTextAtCursor(snippet)) {
+                app.toast("请先将光标放到文字段落")
+            }
         }
     }
 
@@ -201,6 +237,7 @@ fun EditorScreen(
             app.setFormat(articleId, "markdown")
         } else {
             textBody = editorState.toMarkdown()
+            sourceSelection = TextRange(textBody.length)
             format = "text"
             app.setFormat(articleId, "text")
         }
@@ -249,6 +286,7 @@ fun EditorScreen(
         }
     }
 
+    val canEdit = editing && !locked
     val wordCount = if (format == "text") textBody.count { !it.isWhitespace() } else editorState.wordCount()
     val currentPlainText = if (format == "text") textBody else editorState.plainText()
 
@@ -266,9 +304,12 @@ fun EditorScreen(
             BasicTextField(
                 value = title,
                 onValueChange = {
-                    title = it
-                    app.updateTitle(articleId, it)
+                    if (!locked) {
+                        title = it
+                        app.updateTitle(articleId, it)
+                    }
                 },
+                readOnly = locked,
                 singleLine = true,
                 textStyle = TextStyle(
                     fontSize = app.prefs.titleFontSize.sp,
@@ -372,6 +413,17 @@ fun EditorScreen(
                         onClick = { showMore = false; app.shareText(title.ifBlank { "未命名" }, currentPlainText) },
                     )
                     DropdownMenuItem(
+                        text = { Text(if (locked) "解锁当前文章" else "锁定当前文章") },
+                        leadingIcon = { Icon(if (locked) Icons.Outlined.LockOpen else Icons.Outlined.Lock, null) },
+                        onClick = {
+                            showMore = false
+                            val next = !locked
+                            locked = next
+                            app.setLocked(articleId, next)
+                            app.toast(if (next) "已锁定，当前为只读模式" else "已解锁")
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text("删除文章") },
                         leadingIcon = { Icon(Icons.Outlined.Delete, null) },
                         onClick = { showMore = false; showDeleteDialog = true },
@@ -386,6 +438,10 @@ fun EditorScreen(
         }
 
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.End) {
+            if (locked) {
+                LabelPill(text = "已锁定")
+                Spacer(Modifier.width(8.dp))
+            }
             LabelPill(text = wordCount.toString())
         }
 
@@ -404,18 +460,19 @@ fun EditorScreen(
                             textBody = newText
                         }
                     },
-                    readOnly = !editing,
+                    readOnly = !canEdit,
                     fontSize = app.prefs.fontSize,
                     colors = colors,
                     fontFamily = editorFontFamily(app.prefs.fontMode),
                     lineSpacing = app.prefs.lineSpacing,
                     horizontalMargin = app.prefs.horizontalMargin,
                     firstLineIndent = app.prefs.firstLineIndent,
+                    onSelectionChange = { sourceSelection = it },
                 )
             } else {
                 MarkdownEditor(
                     state = editorState,
-                    readOnly = !editing,
+                    readOnly = !canEdit,
                     fontSize = app.prefs.fontSize,
                     colors = colors,
                     fontFamily = editorFontFamily(app.prefs.fontMode),
@@ -429,7 +486,7 @@ fun EditorScreen(
             }
         }
 
-        if (format == "markdown" && editing) {
+        if (format == "markdown" && canEdit) {
             FormatToolbar(
                 state = editorState,
                 colors = colors,
@@ -441,6 +498,10 @@ fun EditorScreen(
                 },
             )
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.divider))
+        }
+
+        if (app.prefs.quickInputBar && canEdit) {
+            QuickInputBar(onInsert = { insertSnippet(it) })
         }
 
         Row(
@@ -462,14 +523,14 @@ fun EditorScreen(
                 onClick = { if (format == "text") undoText() else editorState.undo() },
                 icon = Icons.Outlined.Undo,
                 contentDescription = "撤销",
-                enabled = if (format == "text") textUndo.isNotEmpty() else editorState.canUndo(),
+                enabled = !locked && (if (format == "text") textUndo.isNotEmpty() else editorState.canUndo()),
             )
             Spacer(Modifier.width(8.dp))
             RoundButton(
                 onClick = { if (format == "text") redoText() else editorState.redo() },
                 icon = Icons.Outlined.Redo,
                 contentDescription = "重做",
-                enabled = if (format == "text") textRedo.isNotEmpty() else editorState.canRedo(),
+                enabled = !locked && (if (format == "text") textRedo.isNotEmpty() else editorState.canRedo()),
             )
             Spacer(Modifier.width(8.dp))
             val modeDesc = if (format == "text") "Markdown" else "源码"
@@ -496,6 +557,7 @@ fun EditorScreen(
                 onClick = { editing = !editing },
                 icon = if (editing) Icons.Outlined.Visibility else Icons.Outlined.Edit,
                 contentDescription = if (editing) "预览" else "编辑",
+                enabled = !locked,
             )
         }
     }
@@ -720,6 +782,21 @@ fun EditorScreen(
 private val EMPTY_MARKS = emptyList<com.linuxwff.jianmo.editor.Mark>()
 
 @Composable
+private fun QuickInputBar(onInsert: (String) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TagButton(label = "时间", selected = false, onClick = { onInsert(MarkdownTools.timeText()) })
+        TagButton(label = "日期", selected = false, onClick = { onInsert(MarkdownTools.dateText()) })
+        TagButton(label = "星期", selected = false, onClick = { onInsert(MarkdownTools.weekdayText()) })
+    }
+}
+
+@Composable
 private fun PlainTextEditor(
     text: String,
     onTextChange: (String) -> Unit,
@@ -730,6 +807,7 @@ private fun PlainTextEditor(
     lineSpacing: Float,
     horizontalMargin: Float,
     firstLineIndent: Boolean,
+    onSelectionChange: (TextRange) -> Unit = {},
 ) {
     val indentFirstLineSp = if (firstLineIndent) fontSize * 2f else 0f
     fun buildPlain(t: String): AnnotatedString {
@@ -758,6 +836,7 @@ private fun PlainTextEditor(
         value = tfv,
         onValueChange = { nv ->
             onTextChange(nv.text)
+            onSelectionChange(nv.selection)
             tfv = nv.copy(annotatedString = buildPlain(nv.text))
         },
         readOnly = readOnly,
