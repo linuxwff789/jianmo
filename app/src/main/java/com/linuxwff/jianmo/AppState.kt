@@ -130,10 +130,15 @@ class AppState(context: Context) {
             val loadedPair = withContext(Dispatchers.IO) {
                 val list = repo.loadLibrary()
                 val vols = repo.loadVolumes()
+                var volumesChanged = false
                 for (a in list) {
                     val v = a.volume.trim()
-                    if (v.isNotEmpty() && v !in vols) vols.add(v)
+                    if (v.isNotEmpty() && v !in vols) {
+                        vols.add(v)
+                        volumesChanged = true
+                    }
                 }
+                if (volumesChanged) repo.saveVolumes(vols)
                 list to vols
             }
             val list = loadedPair.first

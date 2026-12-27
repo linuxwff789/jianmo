@@ -53,6 +53,7 @@ class SyncEngine(
             val localMap = repo.loadLibrary().associateBy { it.id }.toMutableMap()
             val remoteMap = remote.entries.toMutableMap()
             val baseMap = repo.loadSyncBase().toMutableMap()
+            val localVolumes = repo.loadVolumes().toMutableList()
 
             var uploaded = 0
             var downloaded = 0
@@ -70,13 +71,13 @@ class SyncEngine(
                 if (lm == null) {
                     // Remote only.
                     if (re!!.deleted) {
-                        localMap[id] = ArticleMeta(id, re.title, re.updatedAt, re.updatedAt, true)
+                        localMap[id] = ArticleMeta(id = id, title = re.title, createdAt = re.updatedAt, updatedAt = re.updatedAt, deleted = true, volume = re.volume)
                         baseMap[id] = re.contentHash
                     } else {
                         val (code, body) = client.get("articles/$id.md")
                         if (code != 200) throw SyncException("下载文章失败（HTTP $code）")
                         val text = body ?: ""
-                        localMap[id] = ArticleMeta(id, re.title, re.updatedAt, re.updatedAt, false)
+                        localMap[id] = ArticleMeta(id = id, title = re.title, createdAt = re.updatedAt, updatedAt = re.updatedAt, deleted = false, volume = re.volume)
                         repo.writeBody(id, text)
                         baseMap[id] = re.contentHash
                         downloaded++
@@ -90,10 +91,10 @@ class SyncEngine(
                     val lh = localHash(lm, body)
                     if (!lm.deleted) {
                         putArticle(client, id, body)
-                        remoteMap[id] = ManifestEntry(id, lm.title, lh, lm.updatedAt, false)
+                        remoteMap[id] = ManifestEntry(id, lm.title, lh, lm.updatedAt, false, lm.volume)
                         uploaded++
                     } else {
-                        remoteMap[id] = ManifestEntry(id, lm.title, lh, lm.updatedAt, true)
+                        remoteMap[id] = ManifestEntry(id, lm.title, lh, lm.updatedAt, true, lm.volume)
                     }
                     baseMap[id] = lh
                     continue
@@ -115,13 +116,13 @@ class SyncEngine(
                     lm.deleted && !re.deleted -> {
                         if (rBase) {
                             deleteArticle(client, id)
-                            remoteMap[id] = ManifestEntry(id, lm.title, lh, lm.updatedAt, true)
+                            remoteMap[id] = ManifestEntry(id, lm.title, lh, lm.updatedAt, true, lm.volume)
                             baseMap[id] = lh
                         } else {
                             val (code, remoteBody) = client.get("articles/$id.md")
                             if (code != 200) throw SyncException("下载文章失败（HTTP $code）")
                             val text = remoteBody ?: ""
-                            localMap[id] = lm.copy(title = re.title, updatedAt = re.updatedAt, deleted = false)
+                            localMap[id] = lm.copy(title = re.title, updatedAt = re.updatedAt, deleted = false, volume = if (re.volume.isNotBlank()) re.volume else lm.volume)
                             repo.writeBody(id, text)
                             baseMap[id] = rHash
                             downloaded++
@@ -130,11 +131,11 @@ class SyncEngine(
 
                     !lm.deleted && re.deleted -> {
                         if (lBase) {
-                            localMap[id] = lm.copy(title = re.title, updatedAt = re.updatedAt, deleted = true)
+                            localMap[id] = lm.copy(title = re.title, updatedAt = re.updatedAt, deleted = true, volume = if (re.volume.isNotBlank()) re.volume else lm.volume)
                             baseMap[id] = rHash
                         } else {
                             putArticle(client, id, body)
-                            remoteMap[id] = ManifestEntry(id, lm.title, lh, lm.updatedAt, false)
+                            remoteMap[id] = ManifestEntry(id, lm.title, lh, lm.updatedAt, false, lm.volume)
                             baseMap[id] = lh
                             uploaded++
                         }
@@ -143,9 +144,21 @@ class SyncEngine(
                     else -> {
                         when {
                             lh == rHash -> {
-                                if (lm.updatedAt < re.updatedAt) {
-                                    localMap[id] = lm.copy(updatedAt = re.updatedAt)
+                                var lm2 = lm
+                                if (lm2.updatedAt < re.updatedAt) lm2 = lm2.copy(updatedAt = re.updatedAt)
+                                if (lm2.volume != re.volume) {
+                                    when {
+                                        lm2.volume.isNotBlank() && re.volume.isBlank() ->
+                                            remoteMap[id] = re.copy(volume = lm2.volume)
+                                        re.volume.isNotBlank() && lm2.volume.isBlank() ->
+                                            lm2 = lm2.copy(volume = re.volume)
+                                        lm2.updatedAt >= re.updatedAt ->
+                                            remoteMap[id] = re.copy(volume = lm2.volume)
+                                        else ->
+                                            lm2 = lm2.copy(volume = re.volume)
+                                    }
                                 }
+                                localMap[id] = lm2
                                 baseMap[id] = lh
                             }
 
@@ -153,7 +166,7 @@ class SyncEngine(
                                 val (code, remoteBody) = client.get("articles/$id.md")
                                 if (code != 200) throw SyncException("下载文章失败（HTTP $code）")
                                 val text = remoteBody ?: ""
-                                localMap[id] = lm.copy(title = re.title, updatedAt = re.updatedAt)
+                                localMap[id] = lm.copy(title = re.title, updatedAt = re.updatedAt, volume = if (re.volume.isNotBlank()) re.volume else lm.volume)
                                 repo.writeBody(id, text)
                                 baseMap[id] = rHash
                                 downloaded++
@@ -161,7 +174,7 @@ class SyncEngine(
 
                             !lBase && rBase -> {
                                 putArticle(client, id, body)
-                                remoteMap[id] = ManifestEntry(id, lm.title, lh, lm.updatedAt, false)
+                                remoteMap[id] = ManifestEntry(id, lm.title, lh, lm.updatedAt, false, lm.volume)
                                 baseMap[id] = lh
                                 uploaded++
                             }
@@ -176,14 +189,14 @@ class SyncEngine(
                                 val baseTitle = re.title.ifBlank { lm.title.ifBlank { "未命名" } }
                                 val conflictTitle = "$baseTitle（冲突副本 $deviceName ${formatTime(now)}）"
                                 val conflictHash = activeHash(conflictTitle, remoteText)
-                                localMap[conflictId] = ArticleMeta(conflictId, conflictTitle, now, now, false)
+                                localMap[conflictId] = ArticleMeta(id = conflictId, title = conflictTitle, createdAt = now, updatedAt = now, deleted = false, volume = lm.volume)
                                 repo.writeBody(conflictId, remoteText)
                                 putArticle(client, conflictId, remoteText)
-                                remoteMap[conflictId] = ManifestEntry(conflictId, conflictTitle, conflictHash, now, false)
+                                remoteMap[conflictId] = ManifestEntry(conflictId, conflictTitle, conflictHash, now, false, lm.volume)
                                 baseMap[conflictId] = conflictHash
                                 // Local version stays canonical on this device.
                                 putArticle(client, id, body)
-                                remoteMap[id] = ManifestEntry(id, lm.title, lh, lm.updatedAt, false)
+                                remoteMap[id] = ManifestEntry(id, lm.title, lh, lm.updatedAt, false, lm.volume)
                                 baseMap[id] = lh
                                 conflicts++
                                 uploaded++
@@ -193,10 +206,17 @@ class SyncEngine(
                 }
             }
 
+            val mergedVolumes = LinkedHashSet<String>()
+            mergedVolumes.addAll(localVolumes.map { it.trim() }.filter { it.isNotEmpty() })
+            mergedVolumes.addAll(remote.volumes.map { it.trim() }.filter { it.isNotEmpty() })
+            localMap.values.forEach { val v = it.volume.trim(); if (v.isNotEmpty()) mergedVolumes.add(v) }
+            remoteMap.values.forEach { val v = it.volume.trim(); if (v.isNotEmpty()) mergedVolumes.add(v) }
+            val finalVolumes = mergedVolumes.sorted()
             val newManifest = SyncManifest(
                 entries = remoteMap,
                 generatedAt = System.currentTimeMillis(),
                 device = deviceName,
+                volumes = finalVolumes,
             )
             val manifestPutCode = client.put(
                 "manifest.json",
@@ -209,6 +229,7 @@ class SyncEngine(
 
             // Persist local bookkeeping only after the remote manifest is safely updated.
             repo.saveLibrary(localMap.values.sortedByDescending { it.updatedAt })
+            repo.saveVolumes(finalVolumes)
             repo.saveSyncBase(baseMap)
 
             SyncResult(

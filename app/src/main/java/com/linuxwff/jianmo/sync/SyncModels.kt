@@ -11,12 +11,14 @@ data class ManifestEntry(
     val contentHash: String,
     val updatedAt: Long,
     val deleted: Boolean,
+    val volume: String = "",
 )
 
 data class SyncManifest(
     val entries: Map<String, ManifestEntry> = emptyMap(),
     val generatedAt: Long = 0L,
     val device: String = "",
+    val volumes: List<String> = emptyList(),
 ) {
     fun toJson(): String {
         val root = JSONObject()
@@ -32,10 +34,14 @@ data class SyncManifest(
                     put("contentHash", e.contentHash)
                     put("updatedAt", e.updatedAt)
                     put("deleted", e.deleted)
+                    put("volume", e.volume)
                 }
             )
         }
         root.put("articles", arr)
+        val volArr = JSONArray()
+        volumes.map { it.trim() }.filter { it.isNotEmpty() }.distinct().forEach { volArr.put(it) }
+        root.put("volumes", volArr)
         return root.toString()
     }
 
@@ -52,13 +58,21 @@ data class SyncManifest(
                     contentHash = o.optString("contentHash", ""),
                     updatedAt = o.optLong("updatedAt", 0L),
                     deleted = o.optBoolean("deleted", false),
+                    volume = o.optString("volume", ""),
                 )
                 map[e.id] = e
+            }
+            val volumes = mutableListOf<String>()
+            val volArr = root.optJSONArray("volumes") ?: JSONArray()
+            for (i in 0 until volArr.length()) {
+                val v = volArr.optString(i, "").trim()
+                if (v.isNotEmpty() && v !in volumes) volumes.add(v)
             }
             return SyncManifest(
                 entries = map,
                 generatedAt = root.optLong("generatedAt", 0L),
                 device = root.optString("device", ""),
+                volumes = volumes,
             )
         }
     }
