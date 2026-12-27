@@ -137,19 +137,26 @@ fun MarkdownEditor(
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         itemsIndexed(state.blocks, key = { _, b -> b.id }) { index, block ->
-            BlockView(
-                state = state,
-                index = index,
-                block = block,
-                readOnly = readOnly,
-                fontSize = fontSize,
-                colors = colors,
-                fontFamily = fontFamily,
-                resolveImage = resolveImage,
-            )
+            val prev = if (index > 0) state.blocks.getOrNull(index - 1) else null
+            val topPadding = when {
+                index == 0 -> 0.dp
+                block.kind == BlockKind.DIVIDER && prev?.kind == BlockKind.DIVIDER -> 4.dp
+                else -> 8.dp
+            }
+            Box(modifier = Modifier.fillMaxWidth().padding(top = topPadding)) {
+                BlockView(
+                    state = state,
+                    index = index,
+                    block = block,
+                    readOnly = readOnly,
+                    fontSize = fontSize,
+                    colors = colors,
+                    fontFamily = fontFamily,
+                    resolveImage = resolveImage,
+                )
+            }
         }
         item("tail") {
             Box(
@@ -231,9 +238,12 @@ private fun TextBlock(
         )
     }
 
+    val isQuote = block.kind == BlockKind.QUOTE
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (isQuote) Modifier.height(IntrinsicSize.Min) else Modifier)
+            .then(if (isQuote) Modifier.clip(RoundedCornerShape(8.dp)).background(colors.chip.copy(alpha = 0.45f)) else Modifier)
             .padding(start = if (block.kind == BlockKind.BULLET || block.kind == BlockKind.ORDERED || block.kind == BlockKind.TASK) (block.indent * 16).dp else 0.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -263,15 +273,13 @@ private fun TextBlock(
                 Spacer(Modifier.width(8.dp))
             }
             BlockKind.QUOTE -> {
-                Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-                    Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .fillMaxHeight()
-                            .background(colors.accent.copy(alpha = 0.55f)),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                }
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .background(colors.accent),
+                )
+                Spacer(Modifier.width(10.dp))
             }
             else -> {}
         }
@@ -282,7 +290,7 @@ private fun TextBlock(
             textStyle = style,
             colors = colors,
             focusRequester = focusRequester,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(if (isQuote) Modifier.padding(end = 10.dp, top = 6.dp, bottom = 6.dp) else Modifier),
         )
     }
 }
@@ -414,8 +422,6 @@ private fun DividerBlock(state: MarkdownEditorState, block: MdBlock, readOnly: B
             .fillMaxWidth()
             .clickable(enabled = !readOnly) { state.activeId = block.id },
     ) {
-        Box(Modifier.fillMaxWidth().height(1.5.dp).background(colors.ink))
-        Spacer(Modifier.height(3.dp))
         Box(Modifier.fillMaxWidth().height(1.5.dp).background(colors.ink))
         if (!readOnly && active) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

@@ -124,6 +124,9 @@ fun EditorScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var linkUrl by remember { mutableStateOf("") }
     var linkText by remember { mutableStateOf("") }
+    var textUndo by remember(articleId) { mutableStateOf(listOf<String>()) }
+    var textRedo by remember(articleId) { mutableStateOf(listOf<String>()) }
+    var lastTextEditAt by remember(articleId) { mutableStateOf(0L) }
 
     val baselineRef = remember(articleId) { arrayOf<String?>(initialBody) }
     val latestFormat = rememberUpdatedState(format)
@@ -133,7 +136,28 @@ fun EditorScreen(
     fun currentSource(): String =
         if (latestFormat.value == "text") latestText.value else latestEditor.value.toMarkdown()
 
+    fun undoText() {
+        if (textUndo.isEmpty()) return
+        val prev = textUndo.last()
+        textUndo = textUndo.dropLast(1)
+        textRedo = textRedo + textBody
+        textBody = prev
+        lastTextEditAt = 0L
+    }
+
+    fun redoText() {
+        if (textRedo.isEmpty()) return
+        val next = textRedo.last()
+        textRedo = textRedo.dropLast(1)
+        textUndo = textUndo + textBody
+        textBody = next
+        lastTextEditAt = 0L
+    }
+
     fun switchFormat() {
+        textUndo = emptyList()
+        textRedo = emptyList()
+        lastTextEditAt = 0L
         if (format == "text") {
             format = "markdown"
             mdKey++
@@ -262,7 +286,17 @@ fun EditorScreen(
             if (format == "text") {
                 PlainTextEditor(
                     text = textBody,
-                    onTextChange = { if (editing) textBody = it },
+                    onTextChange = { newText ->
+                        if (editing && newText != textBody) {
+                            val now = System.currentTimeMillis()
+                            if (now - lastTextEditAt > 800 || textUndo.isEmpty()) {
+                                textUndo = (textUndo + textBody).takeLast(80)
+                                textRedo = emptyList()
+                            }
+                            lastTextEditAt = now
+                            textBody = newText
+                        }
+                    },
                     readOnly = !editing,
                     fontSize = app.prefs.fontSize,
                     colors = colors,
@@ -309,6 +343,20 @@ fun EditorScreen(
                 Text("简墨", fontSize = 15.sp, color = colors.ink)
             }
             Spacer(Modifier.weight(1f))
+            RoundButton(
+                onClick = { if (format == "text") undoText() else editorState.undo() },
+                icon = Icons.Outlined.Undo,
+                contentDescription = "撤销",
+                enabled = if (format == "text") textUndo.isNotEmpty() else editorState.canUndo(),
+            )
+            Spacer(Modifier.width(8.dp))
+            RoundButton(
+                onClick = { if (format == "text") redoText() else editorState.redo() },
+                icon = Icons.Outlined.Redo,
+                contentDescription = "重做",
+                enabled = if (format == "text") textRedo.isNotEmpty() else editorState.canRedo(),
+            )
+            Spacer(Modifier.width(8.dp))
             val modeDesc = if (format == "text") "Markdown" else "源码"
             Box(
                 modifier = Modifier
@@ -334,8 +382,6 @@ fun EditorScreen(
                 icon = if (editing) Icons.Outlined.Visibility else Icons.Outlined.Edit,
                 contentDescription = if (editing) "预览" else "编辑",
             )
-            Spacer(Modifier.width(8.dp))
-            RoundButton(onClick = { app.createArticle() }, icon = Icons.Outlined.Add, contentDescription = "创建新文章")
         }
     }
 
@@ -486,8 +532,6 @@ private fun FormatToolbar(
         }
         ToolbarIconButton(Icons.Outlined.Image, "图片", false) { onPickImage() }
         ToolbarIconButton(Icons.Outlined.Link, "链接", state.isLinkActive()) { onLinkClick() }
-        ToolbarIconButton(Icons.Outlined.Undo, "撤销", false, enabled = state.canUndo()) { state.undo() }
-        ToolbarIconButton(Icons.Outlined.Redo, "重做", false, enabled = state.canRedo()) { state.redo() }
     }
 }
 

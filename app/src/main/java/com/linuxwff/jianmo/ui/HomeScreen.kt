@@ -1,7 +1,9 @@
 package com.linuxwff.jianmo.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -212,6 +214,7 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                         app.selectArticle(article.id)
                         onClose()
                     },
+                    onLongClick = { app.deleteArticle(article.id) },
                 )
             }
             item { Spacer(Modifier.height(16.dp)) }
@@ -286,12 +289,14 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DrawerItem(
     article: ArticleMeta,
     summary: String,
     selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     val colors = LocalAppColors.current
     Column(
@@ -300,7 +305,7 @@ private fun DrawerItem(
             .padding(horizontal = 10.dp, vertical = 3.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) colors.chip else Color.Transparent)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(
