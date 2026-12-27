@@ -21,4 +21,12 @@ class ParagraphToolsTest {
         assertEquals(1, res?.second)
         assertNull(MarkdownTools.moveParagraphUp(src, 1))
     }
+    @Test fun moveCursorVerticalKeepsColumnAcrossLines() {
+        val text = "第一行\n第二行\n第三行"
+        val p = 1
+        val down = MarkdownTools.moveCursorVertical(text, p, 1)
+        assertEquals(text.indexOf("第二行") + 1, down)
+        val up = MarkdownTools.moveCursorVertical(text, down, -1)
+        assertEquals(p, up)
+    }
 }

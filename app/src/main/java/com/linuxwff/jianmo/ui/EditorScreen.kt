@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -161,6 +162,7 @@ fun EditorScreen(
     var showSecondPicker by remember { mutableStateOf(false) }
     var showSecondHint by remember { mutableStateOf(false) }
     var showCursorPad by remember { mutableStateOf(false) }
+    var cursorMoveMode by remember(articleId) { mutableStateOf(false) }
     var showDualNeedsGlass by remember { mutableStateOf(false) }
     var pendingImageUri by remember { mutableStateOf<Uri?>(null) }
     var topBarHidden by remember(articleId) { mutableStateOf(false) }
@@ -771,6 +773,56 @@ fun EditorScreen(
                     },
                 )
             }
+            if (cursorMoveMode) {
+                val density = LocalDensity.current
+                val stepX = with(density) { (app.prefs.fontSize * 0.75f).dp.toPx() }.coerceAtLeast(1f)
+                val stepY = with(density) { (app.prefs.fontSize * app.prefs.lineSpacing * 1.05f).dp.toPx() }.coerceAtLeast(1f)
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .pointerInput(cursorMoveMode, format) {
+                            var accX = 0f
+                            var accY = 0f
+                            detectDragGestures(
+                                onDragStart = { accX = 0f; accY = 0f },
+                                onDrag = { change, drag ->
+                                    change.consume()
+                                    accX += drag.x
+                                    accY += drag.y
+                                    if (format == "text") {
+                                        var pos = sourceSelection.min
+                                        while (accX >= stepX) { pos = (pos + 1).coerceAtMost(textBody.length); accX -= stepX }
+                                        while (accX <= -stepX) { pos = (pos - 1).coerceAtLeast(0); accX += stepX }
+                                        while (accY >= stepY) { pos = MarkdownTools.moveCursorVertical(textBody, pos, 1); accY -= stepY }
+                                        while (accY <= -stepY) { pos = MarkdownTools.moveCursorVertical(textBody, pos, -1); accY += stepY }
+                                        if (pos != sourceSelection.min) sourceSelection = TextRange(pos)
+                                    } else {
+                                        val b = editorState.activeBlock()
+                                        if (b != null) {
+                                            var pos = editorState.selection.min
+                                            while (accX >= stepX) { pos = (pos + 1).coerceAtMost(b.text.length); accX -= stepX }
+                                            while (accX <= -stepX) { pos = (pos - 1).coerceAtLeast(0); accX += stepX }
+                                            while (accY >= stepY) { pos = MarkdownTools.moveCursorVertical(b.text, pos, 1); accY -= stepY }
+                                            while (accY <= -stepY) { pos = MarkdownTools.moveCursorVertical(b.text, pos, -1); accY += stepY }
+                                            if (pos != editorState.selection.min) editorState.selection = TextRange(pos)
+                                        }
+                                    }
+                                },
+                            )
+                        },
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.accentSoft)
+                        .clickable { cursorMoveMode = false }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                ) {
+                    Text("移动光标中 · 滑动屏幕移动 · 点击结束", fontSize = 11.5.sp, color = colors.accent)
+                }
+            }
         }
 
         if (format == "markdown" && canEdit) {
@@ -795,6 +847,7 @@ fun EditorScreen(
             QuickInputBar(
                 bars = bars,
                 customSnippets = customSnippets,
+                moveCursorActive = cursorMoveMode,
                 onAction = { token ->
                     fun pushTextUndo() {
                         val now = System.currentTimeMillis()
@@ -897,7 +950,12 @@ fun EditorScreen(
                                 }
                             }
                         }
-                        "move_cursor" -> showCursorPad = true
+                        "move_cursor" -> {
+                            cursorMoveMode = !cursorMoveMode
+                            if (cursorMoveMode) {
+                                try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
+                            }
+                        }
                         "search" -> onOpenDrawer()
                         else -> {
                             val text = QuickBarConfig.customText(token) ?: token.removePrefix("snippet:").toIntOrNull()
@@ -1501,6 +1559,7 @@ private val EMPTY_MARKS = emptyList<com.linuxwff.jianmo.editor.Mark>()
 private fun QuickInputBar(
     bars: List<Pair<Int, List<String>>>,
     customSnippets: List<String>,
+    moveCursorActive: Boolean,
     onAction: (String) -> Unit,
 ) {
     if (bars.isEmpty()) return
@@ -1539,6 +1598,7 @@ private fun QuickInputBar(
             QuickActionCircle(
                 token = token,
                 customSnippets = customSnippets,
+                selected = moveCursorActive && token == "move_cursor",
                 onClick = { onAction(token) },
             )
         }

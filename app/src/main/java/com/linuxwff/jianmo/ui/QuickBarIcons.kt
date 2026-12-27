@@ -81,14 +81,15 @@ fun QuickActionCircle(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 34.dp,
+    selected: Boolean = false,
 ) {
     val colors = LocalAppColors.current
     val label = QuickBarConfig.label(token, customSnippets)
     Box(
         modifier = modifier
             .size(size)
-            .background(colors.card, CircleShape)
-            .border(1.dp, colors.border.copy(alpha = 0.7f), CircleShape)
+            .background(if (selected) colors.accentSoft else colors.card, CircleShape)
+            .border(1.dp, if (selected) colors.accent else colors.border.copy(alpha = 0.7f), CircleShape)
             .clickable(onClick = onClick)
             .semantics {
                 contentDescription = label
@@ -101,7 +102,7 @@ fun QuickActionCircle(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = colors.ink,
+                tint = if (selected) colors.accent else colors.ink,
                 modifier = Modifier.size(size * 0.52f),
             )
         } else {
@@ -109,7 +110,7 @@ fun QuickActionCircle(
                 text = glyphFor(token, customSnippets),
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.ink,
+                color = if (selected) colors.accent else colors.ink,
                 maxLines = 1,
             )
         }
