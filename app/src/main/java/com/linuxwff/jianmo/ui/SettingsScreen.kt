@@ -58,7 +58,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.3.2.2",
+                    title = "简墨 v0.3.2.3",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -200,6 +200,18 @@ fun SettingsScreen(app: AppState) {
 
             SectionLabel("编辑与复制")
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(text = "字数统计", fontSize = 16.sp, color = colors.ink)
+                    Spacer(Modifier.height(4.dp))
+                    Text(text = "字数统计模式与标点符号", fontSize = 12.sp, color = colors.secondary)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TagButton(label = "非空白字符", selected = app.prefs.wordCountMode == "chars", onClick = { app.prefs.wordCountMode = "chars" })
+                        TagButton(label = "全部字符", selected = app.prefs.wordCountMode == "all", onClick = { app.prefs.wordCountMode = "all" })
+                        TagButton(label = "单词模式", selected = app.prefs.wordCountMode == "words", onClick = { app.prefs.wordCountMode = "words" })
+                    }
+                }
+                CardDivider()
                 SettingSwitchRow(
                     title = "快捷输入栏",
                     subtitle = "在编辑器下方显示时间、日期、星期快捷插入按钮",
@@ -227,7 +239,7 @@ fun SettingsScreen(app: AppState) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.3.2.2 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
+                    subtitle = "0.3.2.3 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }

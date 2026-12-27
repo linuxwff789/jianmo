@@ -50,6 +50,21 @@ class MarkdownToolsTest {
         assertTrue(MarkdownTools.weekdayText(ts).isNotBlank())
     }
 
+    @Test fun countWordsModes() {
+        val text = "hello world 你好！"
+        assertEquals(12, MarkdownTools.countWords(text, "chars"))
+        assertEquals(text.length, MarkdownTools.countWords(text, "all"))
+        assertEquals(4, MarkdownTools.countWords(text, "words"))
+        assertEquals(0, MarkdownTools.countWords("", "words"))
+        assertEquals(0, MarkdownTools.countWords("，。！", "words"))
+    }
+
+    @Test fun safeFileName() {
+        assertEquals("未命名", MarkdownTools.safeFileName(""))
+        assertEquals("a_b_c", MarkdownTools.safeFileName("a/b\\c"))
+        assertEquals("测试标题", MarkdownTools.safeFileName("  测试标题  "))
+    }
+
     @Test fun markdownInlineRoundTripDoesNotAccumulate() {
         val source = "**粗体** *斜体* ~~删除~~ `code` [链接](https://example.com) _下划线_"
         val once = MarkdownCodecRoundTripTestHelpers.roundTrip(source)

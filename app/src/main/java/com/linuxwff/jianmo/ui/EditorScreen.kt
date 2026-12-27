@@ -107,6 +107,7 @@ import com.linuxwff.jianmo.editor.MarkdownEditorState
 import com.linuxwff.jianmo.editor.MarkdownTools
 import com.linuxwff.jianmo.editor.MdBlock
 import com.linuxwff.jianmo.editor.WritingStats
+import com.linuxwff.jianmo.export.ArticleExporter
 import com.linuxwff.jianmo.editor.parseMarkdown
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -287,8 +288,8 @@ fun EditorScreen(
     }
 
     val canEdit = editing && !locked
-    val wordCount = if (format == "text") textBody.count { !it.isWhitespace() } else editorState.wordCount()
     val currentPlainText = if (format == "text") textBody else editorState.plainText()
+    val wordCount = MarkdownTools.countWords(currentPlainText, app.prefs.wordCountMode)
 
     Column(
         modifier = Modifier
@@ -347,6 +348,34 @@ fun EditorScreen(
                         text = { Text("复制标题 + 正文") },
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                         onClick = { showMore = false; app.copyTitleAndBody(title, currentPlainText) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("导出长图") },
+                        onClick = {
+                            showMore = false
+                            val t = title
+                            val body = currentPlainText
+                            scope.launch {
+                                val name = withContext(Dispatchers.IO) {
+                                    ArticleExporter.exportLongImage(app.appContext, t, body)
+                                }
+                                app.toast(if (name != null) "已导出：$name" else "导出失败")
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("导出 PDF") },
+                        onClick = {
+                            showMore = false
+                            val t = title
+                            val body = currentPlainText
+                            scope.launch {
+                                val name = withContext(Dispatchers.IO) {
+                                    ArticleExporter.exportPdf(app.appContext, t, body)
+                                }
+                                app.toast(if (name != null) "已导出：$name" else "导出失败")
+                            }
+                        },
                     )
                     DropdownMenuItem(
                         text = { Text("查找 & 替换") },

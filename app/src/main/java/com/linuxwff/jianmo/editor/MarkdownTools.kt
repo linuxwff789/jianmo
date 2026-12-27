@@ -91,4 +91,33 @@ object MarkdownTools {
 
     fun weekdayText(ts: Long = System.currentTimeMillis()): String =
         java.text.SimpleDateFormat("EEEE", Locale.CHINA).format(java.util.Date(ts))
+
+    fun countWords(text: String, mode: String): Int = when (mode) {
+        "all" -> text.length
+        "words" -> {
+            var count = 0
+            var inLatinWord = false
+            for (ch in text) {
+                val isCjk = ch.code in 0x3400..0x9FFF || ch.code in 0xF900..0xFAFF
+                if (isCjk) {
+                    count++
+                    inLatinWord = false
+                } else if (ch.isLetterOrDigit()) {
+                    if (!inLatinWord) {
+                        count++
+                        inLatinWord = true
+                    }
+                } else {
+                    inLatinWord = false
+                }
+            }
+            count
+        }
+        else -> text.count { !it.isWhitespace() }
+    }
+
+    fun safeFileName(title: String): String {
+        val cleaned = title.trim().replace(Regex("[\\\\/:*?\"<>|\\n\\r]+"), "_").trim('_')
+        return cleaned.take(40).ifBlank { "未命名" }
+    }
 }
