@@ -140,9 +140,13 @@ fun MarkdownEditor(
     ) {
         itemsIndexed(state.blocks, key = { _, b -> b.id }) { index, block ->
             val prev = if (index > 0) state.blocks.getOrNull(index - 1) else null
+            val next = if (index + 1 < state.blocks.size) state.blocks.getOrNull(index + 1) else null
+            val quoteTop = block.kind == BlockKind.QUOTE && prev?.kind == BlockKind.QUOTE
+            val quoteBottom = block.kind == BlockKind.QUOTE && next?.kind == BlockKind.QUOTE
             val topPadding = when {
                 index == 0 -> 0.dp
                 block.kind == BlockKind.DIVIDER && prev?.kind == BlockKind.DIVIDER -> 4.dp
+                quoteTop -> 0.dp
                 else -> 8.dp
             }
             Box(modifier = Modifier.fillMaxWidth().padding(top = topPadding)) {
@@ -155,6 +159,8 @@ fun MarkdownEditor(
                     colors = colors,
                     fontFamily = fontFamily,
                     resolveImage = resolveImage,
+                    quoteContinuousTop = quoteTop,
+                    quoteContinuousBottom = quoteBottom,
                 )
             }
         }
@@ -179,6 +185,8 @@ private fun BlockView(
     colors: AppColors,
     fontFamily: FontFamily,
     resolveImage: (String) -> File,
+    quoteContinuousTop: Boolean = false,
+    quoteContinuousBottom: Boolean = false,
 ) {
     val focusRequester = remember(block.id) { FocusRequester() }
     LaunchedEffect(state.requestFocusId) {
@@ -196,7 +204,7 @@ private fun BlockView(
         BlockKind.TABLE -> TableBlock(state, block, readOnly, fontSize, colors)
         BlockKind.CODE -> CodeBlock(state, block, readOnly, fontSize, colors)
         BlockKind.FORMULA -> FormulaBlock(state, block, readOnly, fontSize, colors)
-        else -> TextBlock(state, index, block, readOnly, fontSize, colors, fontFamily, focusRequester)
+        else -> TextBlock(state, index, block, readOnly, fontSize, colors, fontFamily, focusRequester, quoteContinuousTop, quoteContinuousBottom)
     }
 }
 
@@ -210,6 +218,8 @@ private fun TextBlock(
     colors: AppColors,
     fontFamily: FontFamily,
     focusRequester: FocusRequester,
+    quoteContinuousTop: Boolean = false,
+    quoteContinuousBottom: Boolean = false,
 ) {
     val style = when (block.kind) {
         BlockKind.HEADING -> {
@@ -239,11 +249,17 @@ private fun TextBlock(
     }
 
     val isQuote = block.kind == BlockKind.QUOTE
+    val quoteShape = RoundedCornerShape(
+        topStart = if (quoteContinuousTop) 0.dp else 8.dp,
+        topEnd = if (quoteContinuousTop) 0.dp else 8.dp,
+        bottomStart = if (quoteContinuousBottom) 0.dp else 8.dp,
+        bottomEnd = if (quoteContinuousBottom) 0.dp else 8.dp,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (isQuote) Modifier.height(IntrinsicSize.Min) else Modifier)
-            .then(if (isQuote) Modifier.clip(RoundedCornerShape(8.dp)).background(colors.chip.copy(alpha = 0.45f)) else Modifier)
+            .then(if (isQuote) Modifier.clip(quoteShape).background(colors.chip.copy(alpha = 0.45f)) else Modifier)
             .padding(start = if (block.kind == BlockKind.BULLET || block.kind == BlockKind.ORDERED || block.kind == BlockKind.TASK) (block.indent * 16).dp else 0.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -290,7 +306,13 @@ private fun TextBlock(
             textStyle = style,
             colors = colors,
             focusRequester = focusRequester,
-            modifier = Modifier.weight(1f).then(if (isQuote) Modifier.padding(end = 10.dp, top = 6.dp, bottom = 6.dp) else Modifier),
+            modifier = Modifier.weight(1f).then(
+                if (isQuote) Modifier.padding(
+                    end = 10.dp,
+                    top = if (quoteContinuousTop) 0.dp else 6.dp,
+                    bottom = if (quoteContinuousBottom) 0.dp else 6.dp,
+                ) else Modifier,
+            ),
         )
     }
 }
