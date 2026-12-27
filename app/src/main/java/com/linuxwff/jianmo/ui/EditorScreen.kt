@@ -385,8 +385,10 @@ fun EditorScreen(
     LaunchedEffect(editing, pendingEditFocus) {
         if (editing && pendingEditFocus) {
             pendingEditFocus = false
-            withFrameNanos { }
-            try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
+            repeat(5) {
+                withFrameNanos { }
+                try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
+            }
         }
     }
     val canEdit = editing && !locked
