@@ -14,8 +14,8 @@ android {
         applicationId = "com.linuxwff.jianmo"
         minSdk = 26
         targetSdk = 37
-        versionCode = 14
-        versionName = "0.3.1.9"
+        versionCode = 15
+        versionName = "0.3.2.0"
     }
 
     signingConfigs {
@@ -74,4 +74,5 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    testImplementation("junit:junit:4.13.2")
 }

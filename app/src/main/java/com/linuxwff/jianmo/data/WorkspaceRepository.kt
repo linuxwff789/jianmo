@@ -8,11 +8,14 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
+data class HistoryEntry(val timestamp: Long, val text: String)
+
 class WorkspaceRepository(context: Context) {
     private val baseDir: File =
         File(context.getExternalFilesDir(null) ?: context.filesDir, "workspace").also { it.mkdirs() }
     private val articlesDir: File = File(baseDir, "articles").also { it.mkdirs() }
     private val imagesDir: File = File(baseDir, "images").also { it.mkdirs() }
+    private val historyDir: File = File(baseDir, "history").also { it.mkdirs() }
     private val libraryFile: File = File(baseDir, "library.json")
     private val syncBaseFile: File = File(baseDir, ".sync.json")
 
@@ -92,6 +95,58 @@ class WorkspaceRepository(context: Context) {
     }
 
     fun articleFile(id: String): File = File(articlesDir, "$id.md")
+
+    fun appendHistory(id: String, markdown: String) {
+        try {
+            if (markdown.isBlank()) return
+            val dir = File(historyDir, id).also { it.mkdirs() }
+            val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".md") }
+                ?.sortedBy { it.name } ?: emptyList()
+            val latest = files.lastOrNull()
+            val now = System.currentTimeMillis()
+            if (latest != null && latest.readText(Charsets.UTF_8) == markdown) return
+            var ts = now
+            var target = File(dir, "$ts.md")
+            while (target.exists()) {
+                ts++
+                target = File(dir, "$ts.md")
+            }
+            atomicWriteText(target, markdown)
+            val all = dir.listFiles { f -> f.isFile && f.name.endsWith(".md") }
+                ?.sortedBy { it.name } ?: return
+            if (all.size > 30) {
+                all.take(all.size - 30).forEach { it.delete() }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun listHistory(id: String, limit: Int = 30): List<HistoryEntry> {
+        return try {
+            val dir = File(historyDir, id)
+            if (!dir.isDirectory) return emptyList()
+            dir.listFiles { f -> f.isFile && f.name.endsWith(".md") }
+                ?.sortedByDescending { it.name }
+                ?.take(limit)
+                ?.mapNotNull { f ->
+                    try {
+                        val ts = f.nameWithoutExtension.toLongOrNull() ?: f.lastModified()
+                        HistoryEntry(ts, f.readText(Charsets.UTF_8))
+                    } catch (_: Throwable) {
+                        null
+                    }
+                } ?: emptyList()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    fun deleteHistory(id: String) {
+        try {
+            File(historyDir, id).deleteRecursively()
+        } catch (_: Throwable) {
+        }
+    }
 
     fun resolve(path: String): File {
         if (path.isBlank()) return File(baseDir, "images")

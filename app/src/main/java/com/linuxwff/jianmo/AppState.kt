@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import com.linuxwff.jianmo.data.AppPreferences
 import com.linuxwff.jianmo.data.ArticleMeta
 import com.linuxwff.jianmo.data.WorkspaceRepository
+import com.linuxwff.jianmo.editor.MarkdownTools
 import com.linuxwff.jianmo.sync.SyncEngine
 import com.linuxwff.jianmo.sync.SyncException
 import com.linuxwff.jianmo.sync.SyncResult
@@ -118,6 +119,7 @@ class AppState(context: Context) {
         scope.launch {
             withContext(Dispatchers.IO) {
                 repo.writeBody(id, markdown)
+                repo.appendHistory(id, markdown)
             }
             scheduleLibrarySave()
             scheduleAutoSync()
@@ -157,6 +159,7 @@ class AppState(context: Context) {
         scope.launch {
             withContext(Dispatchers.IO) {
                 repo.deleteBodyFile(id)
+                repo.deleteHistory(id)
                 repo.saveLibrary(articles.toList())
             }
             scheduleAutoSync()
@@ -171,7 +174,10 @@ class AppState(context: Context) {
         }
         scope.launch {
             withContext(Dispatchers.IO) {
-                removed.forEach { repo.deleteBodyFile(it.id) }
+                removed.forEach {
+                    repo.deleteBodyFile(it.id)
+                    repo.deleteHistory(it.id)
+                }
                 repo.saveLibrary(articles.toList())
             }
             scheduleAutoSync()
@@ -221,6 +227,7 @@ class AppState(context: Context) {
         scope.launch {
             withContext(Dispatchers.IO) {
                 repo.writeBody(id, md)
+                repo.appendHistory(id, md)
                 repo.saveLibrary(snapshot)
             }
         }
@@ -239,6 +246,11 @@ class AppState(context: Context) {
     fun copyBodyText(plainText: String) {
         val text = if (prefs.copyAddBlankLine) addBlankLines(plainText) else plainText
         copyText("正文内容", text)
+    }
+
+    fun copyTitleAndBody(title: String, plainText: String) {
+        val body = if (prefs.copyAddBlankLine) addBlankLines(plainText) else plainText
+        copyText("标题和正文", MarkdownTools.combineTitleBody(title, body))
     }
 
     fun toast(message: String) {

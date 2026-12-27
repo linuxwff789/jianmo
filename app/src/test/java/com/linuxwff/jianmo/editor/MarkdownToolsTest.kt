@@ -1,0 +1,60 @@
+package com.linuxwff.jianmo.editor
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MarkdownToolsTest {
+    @Test fun replaceAllCountsAndReplaces() {
+        val (text, count) = MarkdownTools.replaceAll("a **b** b", "b", "x")
+        assertEquals("a **x** x", text)
+        assertEquals(2, count)
+        assertEquals(0, MarkdownTools.countOccurrences("abc", ""))
+        val (same, zero) = MarkdownTools.replaceAll("abc", "z", "y")
+        assertEquals("abc", same)
+        assertEquals(0, zero)
+    }
+
+    @Test fun replaceAllRemovesWhenReplacementEmpty() {
+        val (text, count) = MarkdownTools.replaceAll("foo bar foo", "foo", "")
+        assertEquals(" bar ", text)
+        assertEquals(2, count)
+    }
+
+    @Test fun formatLayoutNormalizesSpacesAndBlankLines() {
+        val input = "\n\n# 标题   \n\n\n\n正文行  \n\n\n第二段\t\n\n"
+        val expected = "# 标题\n\n正文行\n\n第二段"
+        assertEquals(expected, MarkdownTools.formatLayout(input))
+        assertEquals(expected, MarkdownTools.formatLayout(expected))
+    }
+
+    @Test fun formatLayoutKeepsFencedCodeVerbatim() {
+        val input = "```kotlin\nval a = 1  \n\n\nval b = 2\n```\n\n\n\n正文  "
+        val expected = "```kotlin\nval a = 1  \n\n\nval b = 2\n```\n\n正文"
+        assertEquals(expected, MarkdownTools.formatLayout(input))
+    }
+
+    @Test fun combineTitleBody() {
+        assertEquals("标题\n\n正文", MarkdownTools.combineTitleBody("标题", "正文\n"))
+        assertEquals("标题", MarkdownTools.combineTitleBody(" 标题 ", ""))
+        assertEquals("正文", MarkdownTools.combineTitleBody("", " 正文 "))
+    }
+
+    @Test fun markdownInlineRoundTripDoesNotAccumulate() {
+        val source = "**粗体** *斜体* ~~删除~~ `code` [链接](https://example.com) _下划线_"
+        val once = MarkdownCodecRoundTripTestHelpers.roundTrip(source)
+        assertEquals(source, once)
+        assertEquals(source, MarkdownCodecRoundTripTestHelpers.roundTrip(once))
+    }
+
+    @Test fun markdownBlocksRoundTrip() {
+        val source = "# 标题\n\n- 项目\n- 项目二\n\n> 引用一\n> 引用二\n\n---\n\n---\n\n| A | B |\n| --- | --- |\n| 1 | 2 |"
+        val once = MarkdownCodecRoundTripTestHelpers.roundTrip(source)
+        assertEquals(source, once)
+        assertEquals(source, MarkdownCodecRoundTripTestHelpers.roundTrip(once))
+    }
+}
+
+object MarkdownCodecRoundTripTestHelpers {
+    fun roundTrip(source: String): String = serializeMarkdown(parseMarkdown(source))
+}

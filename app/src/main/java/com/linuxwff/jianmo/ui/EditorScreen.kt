@@ -32,6 +32,10 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.FormatAlignLeft
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FormatBold
@@ -89,9 +93,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linuxwff.jianmo.AppScreen
 import com.linuxwff.jianmo.AppState
+import com.linuxwff.jianmo.data.HistoryEntry
 import com.linuxwff.jianmo.editor.BlockKind
 import com.linuxwff.jianmo.editor.InlineStyle
 import com.linuxwff.jianmo.editor.MarkdownEditorState
+import com.linuxwff.jianmo.editor.MarkdownTools
 import com.linuxwff.jianmo.editor.MdBlock
 import com.linuxwff.jianmo.editor.parseMarkdown
 import kotlinx.coroutines.Dispatchers
@@ -122,6 +128,12 @@ fun EditorScreen(
     var showMore by remember { mutableStateOf(false) }
     var showLinkDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showFindReplace by remember { mutableStateOf(false) }
+    var showClearConfirm by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
+    var replaceQuery by remember { mutableStateOf("") }
+    var historyEntries by remember { mutableStateOf<List<HistoryEntry>>(emptyList()) }
     var linkUrl by remember { mutableStateOf("") }
     var linkText by remember { mutableStateOf("") }
     var textUndo by remember(articleId) { mutableStateOf(listOf<String>()) }
@@ -152,6 +164,22 @@ fun EditorScreen(
         textUndo = textUndo + textBody
         textBody = next
         lastTextEditAt = 0L
+    }
+
+    fun applySource(newSource: String) {
+        if (newSource == currentSource()) return
+        if (format == "text") {
+            val now = System.currentTimeMillis()
+            if (now - lastTextEditAt > 800 || textUndo.isEmpty()) {
+                textUndo = (textUndo + textBody).takeLast(80)
+            }
+            textRedo = emptyList()
+            lastTextEditAt = 0L
+            textBody = newSource
+        } else {
+            textBody = newSource
+            mdKey++
+        }
     }
 
     fun switchFormat() {
@@ -190,6 +218,12 @@ fun EditorScreen(
                 app.saveBody(articleId, src)
             }
             if (app.currentId == articleId) app.currentMarkdownProvider = null
+        }
+    }
+
+    LaunchedEffect(articleId) {
+        if (initialBody.isNotBlank()) {
+            withContext(Dispatchers.IO) { app.repo.appendHistory(articleId, initialBody) }
         }
     }
 
@@ -258,6 +292,50 @@ fun EditorScreen(
                         },
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                         onClick = { showMore = false; app.copyBodyText(currentPlainText) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("复制标题 + 正文") },
+                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
+                        onClick = { showMore = false; app.copyTitleAndBody(title, currentPlainText) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("查找 & 替换") },
+                        leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                        onClick = { showMore = false; findQuery = ""; replaceQuery = ""; showFindReplace = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("一键排版") },
+                        leadingIcon = { Icon(Icons.Outlined.FormatAlignLeft, null) },
+                        onClick = {
+                            showMore = false
+                            val formatted = MarkdownTools.formatLayout(currentSource())
+                            if (formatted != currentSource()) {
+                                applySource(formatted)
+                                app.toast("已排版")
+                            } else {
+                                app.toast("正文已是整齐排版")
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("历史记录") },
+                        leadingIcon = { Icon(Icons.Outlined.History, null) },
+                        onClick = {
+                            showMore = false
+                            val src = currentSource()
+                            scope.launch {
+                                historyEntries = withContext(Dispatchers.IO) {
+                                    app.repo.appendHistory(articleId, src)
+                                    app.repo.listHistory(articleId)
+                                }
+                                showHistory = true
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("清空当前正文") },
+                        leadingIcon = { Icon(Icons.Outlined.Clear, null) },
+                        onClick = { showMore = false; showClearConfirm = true },
                     )
                     DropdownMenuItem(
                         text = { Text("分享正文") },
@@ -417,6 +495,118 @@ fun EditorScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showLinkDialog = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showFindReplace) {
+        val source = currentSource()
+        val occurrenceCount = if (findQuery.isEmpty()) 0 else MarkdownTools.countOccurrences(source, findQuery)
+        AlertDialog(
+            onDismissRequest = { showFindReplace = false },
+            containerColor = colors.card,
+            title = { Text("查找 & 替换") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlatField(
+                        value = findQuery,
+                        onValueChange = { findQuery = it },
+                        placeholder = "查找内容",
+                    )
+                    FlatField(
+                        value = replaceQuery,
+                        onValueChange = { replaceQuery = it },
+                        placeholder = "替换为（留空则删除匹配内容）",
+                    )
+                    Text(
+                        text = if (findQuery.isEmpty()) "请输入查找内容" else "找到 $occurrenceCount 处",
+                        fontSize = 12.sp,
+                        color = colors.secondary,
+                    )
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton(
+                        enabled = findQuery.isNotEmpty() && occurrenceCount > 0,
+                        onClick = {
+                            val (updated, count) = MarkdownTools.replaceAll(currentSource(), findQuery, replaceQuery)
+                            if (count > 0) {
+                                applySource(updated)
+                                app.toast("已替换 $count 处")
+                            }
+                            showFindReplace = false
+                        },
+                    ) { Text("全部替换") }
+                    TextButton(onClick = { showFindReplace = false }) { Text("关闭") }
+                }
+            },
+        )
+    }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            containerColor = colors.card,
+            title = { Text("清空当前正文") },
+            text = { Text("确定清空当前正文吗？清空后内容会保存，可通过「历史记录」找回之前的版本。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearConfirm = false
+                    applySource("")
+                    app.toast("已清空正文")
+                }) { Text("清空", color = Color(0xFFFF3B30)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showHistory) {
+        AlertDialog(
+            onDismissRequest = { showHistory = false },
+            containerColor = colors.card,
+            title = { Text("历史记录（${historyEntries.size}）") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (historyEntries.isEmpty()) {
+                        Text("暂无历史记录", fontSize = 14.sp, color = colors.secondary)
+                    }
+                    historyEntries.forEach { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = MarkdownTools.formatTimestamp(entry.timestamp),
+                                    fontSize = 11.5.sp,
+                                    color = colors.secondary,
+                                )
+                                Text(
+                                    text = entry.text.lineSequence().firstOrNull { it.isNotBlank() } ?: "（空）",
+                                    fontSize = 13.sp,
+                                    color = colors.ink,
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                            TextButton(onClick = {
+                                applySource(entry.text)
+                                showHistory = false
+                                app.toast("已恢复历史版本")
+                            }) { Text("恢复") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHistory = false }) { Text("关闭") }
             },
         )
     }

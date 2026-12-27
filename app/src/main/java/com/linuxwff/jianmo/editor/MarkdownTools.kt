@@ -1,0 +1,77 @@
+package com.linuxwff.jianmo.editor
+
+import java.util.Locale
+
+object MarkdownTools {
+    fun countOccurrences(text: String, query: String): Int {
+        if (query.isEmpty()) return 0
+        var count = 0
+        var index = text.indexOf(query)
+        while (index >= 0) {
+            count++
+            index = text.indexOf(query, index + query.length)
+        }
+        return count
+    }
+
+    fun replaceAll(source: String, query: String, replacement: String): Pair<String, Int> {
+        if (query.isEmpty()) return source to 0
+        val count = countOccurrences(source, query)
+        if (count == 0) return source to 0
+        return source.replace(query, replacement) to count
+    }
+
+    /**
+     * One-tap formatting: normalizes line endings, trims trailing whitespace,
+     * collapses multiple blank lines outside fenced code blocks, and strips
+     * leading/trailing blank lines. Content inside fenced code blocks is kept verbatim.
+     */
+    fun formatLayout(source: String): String {
+        val lines = source.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+        val out = ArrayList<String>()
+        var inFence = false
+        var pendingBlank = false
+        for (raw in lines) {
+            val trimmedStart = raw.trimStart()
+            if (!inFence && trimmedStart.startsWith("```")) {
+                if (pendingBlank && out.isNotEmpty()) out.add("")
+                pendingBlank = false
+                out.add(raw.trimEnd())
+                inFence = true
+                continue
+            }
+            if (inFence) {
+                val kept = raw.trimEnd()
+                if (kept.startsWith("```")) {
+                    out.add(kept)
+                    inFence = false
+                } else {
+                    out.add(raw)
+                }
+                continue
+            }
+            val line = raw.trimEnd()
+            if (line.isEmpty()) {
+                pendingBlank = true
+                continue
+            }
+            if (pendingBlank && out.isNotEmpty()) out.add("")
+            pendingBlank = false
+            out.add(line)
+        }
+        return out.joinToString("\n")
+    }
+
+    fun combineTitleBody(title: String, body: String): String {
+        val t = title.trim()
+        val b = body.trimEnd()
+        return when {
+            t.isEmpty() -> b
+            b.isEmpty() -> t
+            else -> "$t\n\n$b"
+        }
+    }
+
+    fun formatTimestamp(ts: Long): String =
+        java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(java.util.Date(ts))
+}
