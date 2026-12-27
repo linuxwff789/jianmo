@@ -502,30 +502,11 @@ fun EditorScreen(
                 }
                 DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }, containerColor = colors.card) {
                     DropdownMenuItem(
-                        text = { Text("复制标题") },
-                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
-                        onClick = { showMore = false; app.copyText("标题", title) },
-                    )
-                    DropdownMenuItem(
                         text = {
                             Text(if (app.prefs.copyAddBlankLine) "复制正文内容（段落间加空行）" else "复制正文内容（不加空行）")
                         },
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                         onClick = { showMore = false; app.copyBodyText(currentPlainText) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("导出长图") },
-                        onClick = {
-                            showMore = false
-                            val t = title
-                            val body = currentPlainText
-                            scope.launch {
-                                val name = withContext(Dispatchers.IO) {
-                                    ArticleExporter.exportLongImage(app.appContext, t, body)
-                                }
-                                app.toast(if (name != null) "已导出：$name" else "导出失败")
-                            }
-                        },
                     )
                     DropdownMenuItem(
                         text = { Text("导出 PDF") },
@@ -585,11 +566,6 @@ fun EditorScreen(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("清空当前正文") },
-                        leadingIcon = { Icon(Icons.Outlined.Clear, null) },
-                        onClick = { showMore = false; showClearConfirm = true },
-                    )
-                    DropdownMenuItem(
                         text = { Text("每日统计") },
                         onClick = {
                             showMore = false
@@ -635,17 +611,6 @@ fun EditorScreen(
                         text = { Text("时光机") },
                         leadingIcon = { Icon(Icons.Outlined.History, null) },
                         onClick = { showMore = false; app.screen = AppScreen.TimeMachine },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("图片资源") },
-                        leadingIcon = { Icon(Icons.Outlined.Image, null) },
-                        onClick = {
-                            showMore = false
-                            scope.launch {
-                                imageFiles = withContext(Dispatchers.IO) { app.repo.listImages() }
-                                showImages = true
-                            }
-                        },
                     )
                     DropdownMenuItem(
                         text = { Text(if (editing) "预览" else "继续编辑") },
