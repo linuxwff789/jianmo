@@ -408,17 +408,25 @@ private fun InlineField(
 
 @Composable
 private fun DividerBlock(state: MarkdownEditorState, block: MdBlock, readOnly: Boolean, colors: AppColors) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val active = state.activeId == block.id
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !readOnly) { state.activeId = block.id },
     ) {
-        Box(Modifier.weight(1f).height(1.dp).background(colors.border))
-        if (!readOnly) {
-            TextButton(
-                onClick = { state.removeBlock(block.id) },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-            ) {
-                Text("删除", fontSize = 11.sp, color = colors.secondary)
+        Box(Modifier.fillMaxWidth().height(1.5.dp).background(colors.ink))
+        Spacer(Modifier.height(3.dp))
+        Box(Modifier.fillMaxWidth().height(1.5.dp).background(colors.ink))
+        if (!readOnly && active) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    text = "删除",
+                    fontSize = 11.sp,
+                    color = colors.accent,
+                    modifier = Modifier
+                        .clickable { state.removeBlock(block.id) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                )
             }
         }
     }
