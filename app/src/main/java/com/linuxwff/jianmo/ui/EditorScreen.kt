@@ -156,9 +156,6 @@ fun EditorScreen(
     LaunchedEffect(app.prefs.hideTopBarOnScroll) {
         if (!app.prefs.hideTopBarOnScroll) topBarHidden = false
     }
-    LaunchedEffect(imeVisible) {
-        if (imeVisible) topBarHidden = false
-    }
     var showWriteCache by remember { mutableStateOf(false) }
     var cacheInfo by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var showUltimateRecover by remember { mutableStateOf(false) }
@@ -355,6 +352,9 @@ fun EditorScreen(
     val currentPlainText = if (format == "text") textBody else editorState.plainText()
     val wordCount = MarkdownTools.countWords(currentPlainText, app.prefs.wordCountMode)
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) topBarHidden = false
+    }
     val titleField: @Composable () -> Unit = {
         BasicTextField(
             value = title,
