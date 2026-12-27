@@ -58,4 +58,11 @@ class ArticleGroupingTest {
         assertEquals(listOf("c", "a", "b"), ArticleGrouping.sort(list, "title_desc").map { it.id })
         assertEquals(listOf("b", "a", "c"), ArticleGrouping.sort(list, "manual").map { it.id })
     }
+
+    @Test fun includesEmptyVolumes() {
+        val groups = ArticleGrouping.group(listOf(meta("a")), listOf("空卷", "卷一 "))
+        assertEquals(listOf("", "卷一", "空卷"), groups.map { it.volume })
+        assertTrue(groups[1].articles.isEmpty())
+        assertTrue(groups[2].articles.isEmpty())
+    }
 }

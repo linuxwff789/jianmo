@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FormatAlignLeft
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
@@ -158,6 +159,7 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
     var volumeEditMode by remember { mutableStateOf<String?>(null) }
     var volumeNameDraft by remember { mutableStateOf("") }
     var pendingDeleteVolume by remember { mutableStateOf<String?>(null) }
+    var volumeTargetId by remember { mutableStateOf<String?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
     var reorderMode by remember { mutableStateOf(false) }
     var showBooksSheet by remember { mutableStateOf(false) }
@@ -353,6 +355,7 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                     DropdownMenuItem(
                         text = { Text("移动当前文章到卷…") },
                         onClick = {
+                            volumeTargetId = app.currentId
                             volumeDraft = app.currentArticle?.volume ?: ""
                             showMore = false
                             showVolumeDialog = true
@@ -371,7 +374,7 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
             )
         }
 
-        val groups = ArticleGrouping.group(list)
+        val groups = ArticleGrouping.group(list, if (query.isBlank()) app.allVolumeNames() else emptyList())
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -412,9 +415,32 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                             },
                             onLongClick = { pendingDelete = article },
                             onDelete = { pendingDelete = article },
+                            onMove = {
+                                volumeTargetId = article.id
+                                volumeDraft = article.volume
+                                showVolumeDialog = true
+                            },
                             onMoveUp = { app.moveManualOrder(article.id, -1) },
                             onMoveDown = { app.moveManualOrder(article.id, 1) },
                         )
+                    }
+                }
+            }
+            if (query.isBlank()) {
+                item(key = "new-volume-row") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                volumeNameDraft = "新卷"
+                                volumeEditMode = "new"
+                            }
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, tint = colors.secondary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("新建卷", fontSize = 14.sp, color = colors.secondary)
                     }
                 }
             }
@@ -572,17 +598,18 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val id = app.currentId
+                    val id = volumeTargetId ?: app.currentId
                     if (id != null) {
                         val name = volumeDraft.trim()
                         app.setArticleVolume(id, name)
                         app.toast(if (name.isEmpty()) "已移出卷" else "已移动到《$name》")
                     }
+                    volumeTargetId = null
                     showVolumeDialog = false
                 }) { Text("保存") }
             },
             dismissButton = {
-                TextButton(onClick = { showVolumeDialog = false }) { Text("取消") }
+                TextButton(onClick = { volumeTargetId = null; showVolumeDialog = false }) { Text("取消") }
             },
         )
     }
@@ -866,6 +893,7 @@ private fun DrawerItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onDelete: () -> Unit,
+    onMove: () -> Unit = {},
     onMoveUp: () -> Unit = {},
     onMoveDown: () -> Unit = {},
 ) {
@@ -903,6 +931,17 @@ private fun DrawerItem(
                     text = (if (showCreatedTime) "创建于 " else "更新于 ") + formatShortDate(if (showCreatedTime) article.createdAt else article.updatedAt) + ", $wordCount 字",
                     fontSize = 11.5.sp,
                     color = colors.secondary.copy(alpha = 0.85f),
+                )
+            }
+            IconButton(
+                onClick = onMove,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Folder,
+                    contentDescription = "移动到卷",
+                    tint = colors.secondary.copy(alpha = 0.75f),
+                    modifier = Modifier.size(18.dp),
                 )
             }
             if (reorderMode) {

@@ -6,16 +6,19 @@ data class ArticleGroup(
 )
 
 object ArticleGrouping {
-    fun group(articles: List<ArticleMeta>): List<ArticleGroup> {
-        if (articles.isEmpty()) return emptyList()
+    fun group(articles: List<ArticleMeta>, extraVolumes: List<String> = emptyList()): List<ArticleGroup> {
         val result = ArrayList<ArticleGroup>()
         val ungrouped = articles.filter { it.volume.trim().isEmpty() }
         if (ungrouped.isNotEmpty()) result.add(ArticleGroup("", ungrouped))
         val grouped = articles
             .filter { it.volume.trim().isNotEmpty() }
             .groupBy { it.volume.trim() }
-        for (volume in grouped.keys.sorted()) {
-            result.add(ArticleGroup(volume, grouped.getValue(volume)))
+        val names = LinkedHashSet<String>()
+        names.addAll(grouped.keys)
+        extraVolumes.map { it.trim() }.filter { it.isNotEmpty() }.forEach { names.add(it) }
+        if (names.isEmpty()) return result
+        for (volume in names.sorted()) {
+            result.add(ArticleGroup(volume, grouped[volume] ?: emptyList()))
         }
         return result
     }
