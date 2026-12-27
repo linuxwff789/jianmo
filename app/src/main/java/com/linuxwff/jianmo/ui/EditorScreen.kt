@@ -153,6 +153,9 @@ fun EditorScreen(
     val bodyFocusRequester = remember(articleId) { FocusRequester() }
     var showSecondPicker by remember { mutableStateOf(false) }
     var topBarHidden by remember(articleId) { mutableStateOf(false) }
+    LaunchedEffect(app.prefs.hideTopBarOnScroll) {
+        if (!app.prefs.hideTopBarOnScroll) topBarHidden = false
+    }
     var showWriteCache by remember { mutableStateOf(false) }
     var cacheInfo by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var showUltimateRecover by remember { mutableStateOf(false) }
@@ -666,7 +669,13 @@ fun EditorScreen(
             if (format == "text") {
                 val textScroll = rememberScrollState()
                 LaunchedEffect(textScroll.value, app.prefs.hideTopBarOnScroll) {
-                    topBarHidden = app.prefs.hideTopBarOnScroll && textScroll.value > 100
+                    if (!app.prefs.hideTopBarOnScroll) {
+                        topBarHidden = false
+                    } else if (!topBarHidden && textScroll.value > 360) {
+                        topBarHidden = true
+                    } else if (topBarHidden && textScroll.value < 120) {
+                        topBarHidden = false
+                    }
                 }
                 Column(
                     modifier = Modifier
@@ -720,7 +729,15 @@ fun EditorScreen(
                     sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
                     imageCornerRadius = app.prefs.imageCornerRadius,
                     header = { titleField() },
-                    onScrollPosition = { pos -> topBarHidden = app.prefs.hideTopBarOnScroll && pos > 100 },
+                    onScrollPosition = { pos ->
+                        if (!app.prefs.hideTopBarOnScroll) {
+                            topBarHidden = false
+                        } else if (!topBarHidden && pos > 360) {
+                            topBarHidden = true
+                        } else if (topBarHidden && pos < 120) {
+                            topBarHidden = false
+                        }
+                    },
                 )
             }
         }
