@@ -1539,14 +1539,14 @@ internal fun PlainTextEditor(
         return builder.toAnnotatedString()
     }
     var tfv by remember {
+        mutableStateOf(TextFieldValue(buildPlain(text), selection = TextRange(text.length)))
+    }
     LaunchedEffect(selection) {
         if (selection != null && selection != tfv.selection) {
             val s = selection.min.coerceIn(0, tfv.text.length)
             val e = selection.max.coerceIn(0, tfv.text.length)
             tfv = tfv.copy(selection = TextRange(s, e))
         }
-    }
-        mutableStateOf(TextFieldValue(buildPlain(text), selection = TextRange(text.length)))
     }
     LaunchedEffect(text, indentFirstLineSp, sensitiveWords, typewriterMode, tfv.selection.start) {
         val ann = buildPlain(text, tfv.selection.start)

@@ -624,8 +624,7 @@ fun SettingsScreen(app: AppState) {
                                 addBarIndex = null
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text(sn.replace("
-", " "), fontSize = 13.sp, modifier = Modifier.fillMaxWidth()) }
+                        ) { Text(sn.replace("\n", " "), fontSize = 13.sp, modifier = Modifier.fillMaxWidth()) }
                     }
                 }
             },
