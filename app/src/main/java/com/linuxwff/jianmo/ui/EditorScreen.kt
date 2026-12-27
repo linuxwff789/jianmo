@@ -352,9 +352,7 @@ fun EditorScreen(
     val canEdit = editing && !locked
     val currentPlainText = if (format == "text") textBody else editorState.plainText()
     val wordCount = MarkdownTools.countWords(currentPlainText, app.prefs.wordCountMode)
-    val density = LocalDensity.current
-    val imeInsets = WindowInsets.ime
-    val imeVisible by remember(imeInsets) { derivedStateOf { imeInsets.getBottom(density) > 0 } }
+    val imeVisible = app.imeVisible
     LaunchedEffect(imeVisible) {
         if (imeVisible) topBarHidden = false
     }

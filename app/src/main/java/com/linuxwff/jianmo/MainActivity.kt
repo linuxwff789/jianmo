@@ -1,6 +1,8 @@
 package com.linuxwff.jianmo
 
 import android.content.Intent
+import android.graphics.Rect
+import android.view.View
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
@@ -33,6 +35,17 @@ class MainActivity : FragmentActivity() {
         appState = AppState(applicationContext)
         setContent {
             JianMoRoot(appState)
+        }
+        val contentRoot = findViewById<View>(android.R.id.content)
+        contentRoot.viewTreeObserver.addOnGlobalLayoutListener {
+            val r = Rect()
+            contentRoot.getWindowVisibleDisplayFrame(r)
+            val totalHeight = contentRoot.rootView.height
+            if (totalHeight > 0) {
+                val hiddenBottom = totalHeight - r.bottom
+                val shown = hiddenBottom > totalHeight / 6
+                if (appState.imeVisible != shown) appState.imeVisible = shown
+            }
         }
         handleImportIntent(intent)
     }

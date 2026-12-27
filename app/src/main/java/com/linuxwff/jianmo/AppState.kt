@@ -48,6 +48,7 @@ class AppState(context: Context) {
     var syncRunning by mutableStateOf(false)
     var currentMarkdownProvider: (() -> String?)? = null
     var dualPane by mutableStateOf(false)
+    var imeVisible by mutableStateOf(false)
     var secondArticleId by mutableStateOf<String?>(null)
 
     private var librarySaveJob: Job? = null
