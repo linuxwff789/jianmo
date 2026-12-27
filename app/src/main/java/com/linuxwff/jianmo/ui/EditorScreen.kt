@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -304,35 +306,55 @@ fun EditorScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RoundButton(onClick = onOpenDrawer, icon = Icons.Outlined.Menu, contentDescription = "篇章")
-            BasicTextField(
-                value = title,
-                onValueChange = {
-                    if (!locked) {
-                        title = it
-                        app.updateTitle(articleId, it)
-                    }
-                },
-                readOnly = locked,
-                singleLine = true,
-                textStyle = TextStyle(
-                    fontSize = app.prefs.titleFontSize.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.ink,
-                    textAlign = TextAlign.Center,
-                ),
-                cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                decorationBox = { inner ->
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        if (title.isEmpty()) {
-                            Text("标题", fontSize = app.prefs.titleFontSize.sp, fontWeight = FontWeight.SemiBold, color = colors.secondary.copy(alpha = 0.55f))
-                        }
-                        inner()
-                    }
-                },
-            )
+            Spacer(Modifier.weight(1f))
             Box {
-                RoundButton(onClick = { showMore = true }, icon = Icons.Outlined.MoreVert, contentDescription = "更多")
+                Row(
+                    modifier = Modifier
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.card)
+                        .border(1.dp, colors.border.copy(alpha = 0.6f), RoundedCornerShape(50)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .clickable {
+                                if (locked) app.toast("文章已锁定，请先解锁") else switchFormat()
+                            }
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = if (format == "text") "Markdown" else "源码"
+                            }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "M↓",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (format == "markdown") colors.accent else colors.ink,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .clickable { showMore = true }
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = "更多"
+                            }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = null,
+                            tint = colors.ink,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
                 DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }, containerColor = colors.card) {
                     DropdownMenuItem(
                         text = { Text("复制标题") },
@@ -476,6 +498,42 @@ fun EditorScreen(
             LabelPill(text = wordCount.toString())
         }
 
+        BasicTextField(
+            value = title,
+            onValueChange = {
+                if (!locked) {
+                    title = it
+                    app.updateTitle(articleId, it)
+                }
+            },
+            readOnly = locked,
+            singleLine = true,
+            textStyle = TextStyle(
+                fontSize = app.prefs.titleFontSize.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.ink,
+                textAlign = TextAlign.Center,
+            ),
+            cursorBrush = SolidColor(colors.accent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(top = 10.dp, bottom = 14.dp),
+            decorationBox = { inner ->
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (title.isEmpty()) {
+                        Text(
+                            "标题",
+                            fontSize = app.prefs.titleFontSize.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.secondary.copy(alpha = 0.55f),
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (format == "text") {
                 PlainTextEditor(
@@ -537,7 +595,8 @@ fun EditorScreen(
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.divider))
         }
 
-        if (app.prefs.quickInputBar && canEdit) {
+        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        if (app.prefs.quickInputBar && canEdit && imeVisible) {
             QuickInputBar(
                 customSnippets = MarkdownTools.parseQuickSnippets(app.prefs.quickSnippets),
                 onInsert = { insertSnippet(it) },
@@ -572,26 +631,6 @@ fun EditorScreen(
                 contentDescription = "重做",
                 enabled = !locked && (if (format == "text") textRedo.isNotEmpty() else editorState.canRedo()),
             )
-            Spacer(Modifier.width(8.dp))
-            val modeDesc = if (format == "text") "Markdown" else "源码"
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(colors.accentSoft)
-                    .clickable { switchFormat() }
-                    .semantics {
-                        contentDescription = modeDesc
-                        role = Role.Button
-                    }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            ) {
-                Text(
-                    text = if (format == "text") "Markdown" else "源码",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.accent,
-                )
-            }
             Spacer(Modifier.width(8.dp))
             RoundButton(
                 onClick = { editing = !editing },

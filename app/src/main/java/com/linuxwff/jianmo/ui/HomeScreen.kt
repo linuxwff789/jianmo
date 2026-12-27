@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linuxwff.jianmo.AppState
+import com.linuxwff.jianmo.editor.MarkdownTools
 import com.linuxwff.jianmo.data.ArticleMeta
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -135,16 +136,19 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
     var pendingPurge by remember { mutableStateOf<ArticleMeta?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
     val summaries = remember { mutableStateMapOf<String, String>() }
+    val wordCounts = remember { mutableStateMapOf<String, Int>() }
     val deleted = app.articles.filter { it.deleted }.sortedByDescending { it.updatedAt }
 
     LaunchedEffect(isOpen, app.articles.size, app.syncEpoch) {
         if (!isOpen) return@LaunchedEffect
         val snapshot = app.visibleArticles
-        val loaded = withContext(Dispatchers.IO) {
-            snapshot.associate { it.id to makeSummary(app.repo.readBody(it.id)) }
+        val bodies = withContext(Dispatchers.IO) {
+            snapshot.associate { it.id to app.repo.readBody(it.id) }
         }
         summaries.clear()
-        summaries.putAll(loaded)
+        summaries.putAll(bodies.mapValues { makeSummary(it.value) })
+        wordCounts.clear()
+        wordCounts.putAll(bodies.mapValues { MarkdownTools.countWords(it.value, app.prefs.wordCountMode) })
     }
 
     val list = app.visibleArticles.filter { article ->
@@ -213,6 +217,7 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                 DrawerItem(
                     article = article,
                     summary = summaries[article.id].orEmpty(),
+                    wordCount = wordCounts[article.id] ?: 0,
                     selected = app.currentId == article.id,
                     onClick = {
                         app.selectArticle(article.id)
@@ -366,6 +371,7 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
 private fun DrawerItem(
     article: ArticleMeta,
     summary: String,
+    wordCount: Int,
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -404,7 +410,7 @@ private fun DrawerItem(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "更新于 ${formatShortDate(article.updatedAt)}",
+                    text = "更新于 ${formatShortDate(article.updatedAt)}, $wordCount 字",
                     fontSize = 11.5.sp,
                     color = colors.secondary.copy(alpha = 0.85f),
                 )
