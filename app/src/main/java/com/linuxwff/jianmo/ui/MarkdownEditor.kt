@@ -87,7 +87,7 @@ import java.io.File
 private fun buildAnnotated(text: String, marks: List<Mark>, colors: AppColors, indentFirstLineSp: Float = 0f): AnnotatedString {
     val builder = AnnotatedString.Builder(text)
     if (indentFirstLineSp > 0f && text.isNotEmpty()) {
-        builder.addParagraphStyle(
+        builder.addStyle(
             ParagraphStyle(textIndent = TextIndent(firstLine = indentFirstLineSp.sp)),
             0,
             text.length,

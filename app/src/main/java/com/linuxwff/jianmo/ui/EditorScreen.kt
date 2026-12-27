@@ -735,7 +735,7 @@ private fun PlainTextEditor(
     fun buildPlain(t: String): AnnotatedString {
         val builder = AnnotatedString.Builder(t)
         if (indentFirstLineSp > 0f && t.isNotEmpty()) {
-            builder.addParagraphStyle(
+            builder.addStyle(
                 ParagraphStyle(textIndent = TextIndent(firstLine = indentFirstLineSp.sp)),
                 0,
                 t.length,
