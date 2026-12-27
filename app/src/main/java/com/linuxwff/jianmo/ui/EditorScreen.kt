@@ -84,6 +84,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -384,6 +385,7 @@ fun EditorScreen(
     LaunchedEffect(editing, pendingEditFocus) {
         if (editing && pendingEditFocus) {
             pendingEditFocus = false
+            withFrameNanos { }
             try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
         }
     }
@@ -1632,6 +1634,33 @@ internal fun PlainTextEditor(
             tfv = tfv.copy(annotatedString = ann, selection = TextRange(s, e))
         }
     }
+    if (readOnly && onRequestEdit != null) {
+        var previewLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+        val previewAnn = buildPlain(text, text.length)
+        Text(
+            text = previewAnn,
+            style = TextStyle(
+                fontSize = fontSize.sp,
+                lineHeight = (fontSize * lineSpacing).sp,
+                color = colors.ink,
+                fontFamily = fontFamily,
+            ),
+            onTextLayout = { previewLayout = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 420.dp)
+                .padding(horizontal = horizontalMargin.dp, vertical = 6.dp)
+                .pointerInput(text) {
+                    detectTapGestures { pos ->
+                        previewLayout?.let { layout ->
+                            onRequestEdit(layout.getOffsetForPosition(pos))
+                        }
+                    }
+                },
+        )
+        return
+    }
+
     BasicTextField(
         value = tfv,
         onValueChange = { nv ->
