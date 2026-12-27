@@ -6,6 +6,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
@@ -157,6 +159,7 @@ fun EditorScreen(
     var locked by remember(articleId) { mutableStateOf(initialMeta?.locked == true) }
     var sourceSelection by remember(articleId) { mutableStateOf(TextRange(initialBody.length)) }
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var pendingEditFocus by remember(articleId) { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     var showImages by remember { mutableStateOf(false) }
     var imageFiles by remember { mutableStateOf<List<File>>(emptyList()) }
@@ -378,6 +381,12 @@ fun EditorScreen(
         }
     }
 
+    LaunchedEffect(editing, pendingEditFocus) {
+        if (editing && pendingEditFocus) {
+            pendingEditFocus = false
+            try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
+        }
+    }
     val canEdit = editing && !locked
     val currentPlainText = if (format == "text") textBody else editorState.plainText()
     val wordCount = MarkdownTools.countWords(currentPlainText, app.prefs.wordCountMode)
@@ -669,7 +678,7 @@ fun EditorScreen(
                         { offset ->
                             sourceSelection = TextRange(offset.coerceIn(0, textBody.length))
                             editing = true
-                            try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
+                            pendingEditFocus = true
                         }
                     } else null,
                     onSelectionChange = { sourceSelection = it },
@@ -1685,9 +1694,21 @@ internal fun PlainTextEditor(
             .then(
                 if (readOnly && onRequestEdit != null) {
                     Modifier.pointerInput(readOnly, text) {
-                        detectTapGestures { pos ->
-                            localLayout?.let { layout ->
-                                onRequestEdit(layout.getOffsetForPosition(pos))
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val slop = viewConfiguration.touchSlop
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                val dx = change.position.x - down.position.x
+                                val dy = change.position.y - down.position.y
+                                if (dx * dx + dy * dy > slop * slop) break
+                                if (!change.pressed) {
+                                    localLayout?.let { layout ->
+                                        onRequestEdit(layout.getOffsetForPosition(change.position))
+                                    }
+                                    break
+                                }
                             }
                         }
                     }
