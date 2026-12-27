@@ -101,7 +101,11 @@ private fun buildAnnotated(text: String, marks: List<Mark>, colors: AppColors): 
             fontWeight = if (m.bold) FontWeight.Bold else null,
             fontStyle = if (m.italic) FontStyle.Italic else null,
             textDecoration = deco,
-            fontFamily = if (m.code) FontFamily.Monospace else null,
+            fontFamily = when {
+                m.code -> FontFamily.Monospace
+                m.bold || m.italic -> FontFamily.SansSerif
+                else -> null
+            },
             background = if (m.code) colors.chip else Color.Unspecified,
             color = if (m.link != null) colors.accent else Color.Unspecified,
         )
@@ -549,7 +553,8 @@ private fun TableBlock(
 ) {
     val rows = if (block.rows.isEmpty()) listOf(listOf("", "")) else block.rows
     val cols = rows.maxOf { it.size }.coerceAtLeast(1)
-    val cursor = state.tableCursor?.takeIf { it.blockId == block.id }
+    val tableActive = state.activeId == block.id
+    val cursor = if (tableActive) state.tableCursor?.takeIf { it.blockId == block.id } else null
     val anchorRow = (cursor?.row ?: 0).coerceIn(0, rows.size - 1)
     val anchorCol = (cursor?.col ?: 0).coerceIn(0, cols - 1)
     val heights = remember(block.id) { mutableStateMapOf<Pair<Int, Int>, Int>() }
@@ -618,7 +623,7 @@ private fun TableBlock(
                 }
             }
         }
-        if (!readOnly) {
+        if (!readOnly && tableActive) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
