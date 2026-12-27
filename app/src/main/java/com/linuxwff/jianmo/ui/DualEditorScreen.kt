@@ -43,6 +43,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun DualEditorScreen(app: AppState, firstId: String, secondId: String) {
     val colors = LocalAppColors.current
+    EditorWindowChrome(app.prefs.hideStatusBar)
     val firstMeta = remember(firstId) { app.articles.firstOrNull { it.id == firstId } }
     val secondMeta = remember(secondId) { app.articles.firstOrNull { it.id == secondId } }
     val initialFirst = remember(firstId) { app.repo.readBody(firstId) }
@@ -192,6 +193,8 @@ private fun DualPane(
             autoDeleteSymbols = app.prefs.autoDeleteSymbols,
             sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
             autoBlankLineOnNewline = app.prefs.autoBlankLineOnNewline,
+            keepBlankLinesOnPaste = app.prefs.pasteKeepBlankLines,
+            typewriterMode = app.prefs.typewriterMode,
         )
     }
 }

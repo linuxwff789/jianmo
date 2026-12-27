@@ -88,7 +88,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.3.4.6",
+                    title = "简墨 v0.3.4.7",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -323,6 +323,20 @@ fun SettingsScreen(app: AppState) {
                 )
                 CardDivider()
                 SettingSwitchRow(
+                    title = "粘贴多行文本保留空行",
+                    subtitle = "关闭后粘贴多行文本时会去除空行",
+                    checked = app.prefs.pasteKeepBlankLines,
+                    onCheckedChange = { app.prefs.pasteKeepBlankLines = it },
+                )
+                CardDivider()
+                SettingSwitchRow(
+                    title = "打字机模式",
+                    subtitle = "高亮当前光标所在行，淡化其他文字（纯文本模式）",
+                    checked = app.prefs.typewriterMode,
+                    onCheckedChange = { app.prefs.typewriterMode = it },
+                )
+                CardDivider()
+                SettingSwitchRow(
                     title = "快捷输入栏",
                     subtitle = "在编辑器下方显示时间、日期、星期快捷插入按钮",
                     checked = app.prefs.quickInputBar,
@@ -426,7 +440,7 @@ fun SettingsScreen(app: AppState) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.3.4.6 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
+                    subtitle = "0.3.4.7 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }

@@ -1,5 +1,6 @@
 package com.linuxwff.jianmo.ui
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -110,6 +111,7 @@ import com.linuxwff.jianmo.AppState
 import com.linuxwff.jianmo.data.HistoryEntry
 import com.linuxwff.jianmo.data.RecoverEntry
 import com.linuxwff.jianmo.editor.BlockKind
+import com.linuxwff.jianmo.editor.ImageTools
 import com.linuxwff.jianmo.editor.InlineStyle
 import com.linuxwff.jianmo.editor.MarkdownEditorState
 import com.linuxwff.jianmo.editor.MarkdownTools
@@ -132,6 +134,7 @@ fun EditorScreen(
     onOpenDrawer: () -> Unit,
 ) {
     val colors = LocalAppColors.current
+    EditorWindowChrome(app.prefs.hideStatusBar)
     val initialMeta = remember(articleId) { app.articles.firstOrNull { it.id == articleId } }
     val initialBody = remember(articleId) { app.repo.readBody(articleId) }
     var format by remember(articleId) { mutableStateOf(if (initialMeta?.format == "markdown") "markdown" else "text") }
@@ -154,6 +157,8 @@ fun EditorScreen(
     val bodyFocusRequester = remember(articleId) { FocusRequester() }
     var showSecondPicker by remember { mutableStateOf(false) }
     var showSecondHint by remember { mutableStateOf(false) }
+    var showDualNeedsGlass by remember { mutableStateOf(false) }
+    var pendingImageUri by remember { mutableStateOf<Uri?>(null) }
     var topBarHidden by remember(articleId) { mutableStateOf(false) }
     LaunchedEffect(app.prefs.hideTopBarOnScroll) {
         if (!app.prefs.hideTopBarOnScroll) topBarHidden = false
@@ -337,14 +342,24 @@ fun EditorScreen(
         }
     }
 
+    fun doImportImage(uri: Uri, compress: Boolean) {
+        scope.launch {
+            val path = withContext(Dispatchers.IO) { app.repo.importImage(app.appContext, uri, compress) }
+            if (path != null) {
+                editorState.insertAfterActive(MdBlock(kind = BlockKind.IMAGE, imagePath = path, alt = ""))
+            } else {
+                app.toast("导入图片失败")
+            }
+        }
+    }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             scope.launch {
-                val path = withContext(Dispatchers.IO) { app.repo.importImage(app.appContext, uri) }
-                if (path != null) {
-                    editorState.insertAfterActive(MdBlock(kind = BlockKind.IMAGE, imagePath = path, alt = ""))
+                val size = withContext(Dispatchers.IO) { app.repo.imageSize(app.appContext, uri) }
+                if (size > ImageTools.COMPRESS_THRESHOLD) {
+                    pendingImageUri = uri
                 } else {
-                    app.toast("导入图片失败")
+                    doImportImage(uri, false)
                 }
             }
         }
@@ -534,15 +549,7 @@ fun EditorScreen(
                     DropdownMenuItem(
                         text = { Text("双栏模式") },
                         leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                        onClick = {
-                            showMore = false
-                            val sid = app.secondArticleId
-                            if (sid != null && sid != articleId && app.articles.any { it.id == sid && !it.deleted }) {
-                                openDual(sid)
-                            } else {
-                                showSecondPicker = true
-                            }
-                        },
+                        onClick = { showMore = false; showDualNeedsGlass = true },
                     )
                     DropdownMenuItem(
                         text = { Text("历史记录") },
@@ -712,6 +719,8 @@ fun EditorScreen(
                     sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
                     focusRequester = bodyFocusRequester,
                     autoBlankLineOnNewline = app.prefs.autoBlankLineOnNewline,
+                    keepBlankLinesOnPaste = app.prefs.pasteKeepBlankLines,
+                    typewriterMode = app.prefs.typewriterMode,
                     onSelectionChange = { sourceSelection = it },
                     )
                 }
@@ -833,6 +842,40 @@ fun EditorScreen(
                 enabled = editing && !locked && (if (format == "text") textRedo.isNotEmpty() else editorState.canRedo()),
             )
         }
+    }
+
+    if (showDualNeedsGlass) {
+        AlertDialog(
+            onDismissRequest = { showDualNeedsGlass = false },
+            containerColor = colors.card,
+            title = { Text("双栏模式需要液态玻璃") },
+            text = { Text("双栏模式需要开启液态玻璃后使用；当前简墨按你的要求未启用液态玻璃。") },
+            confirmButton = {
+                TextButton(onClick = { showDualNeedsGlass = false }) { Text("我知道了") }
+            },
+        )
+    }
+
+    if (pendingImageUri != null) {
+        val uri = pendingImageUri!!
+        AlertDialog(
+            onDismissRequest = { pendingImageUri = null },
+            containerColor = colors.card,
+            title = { Text("图片超过 2 MB") },
+            text = { Text("插入的图片超过 2 MB，是否先压缩再插入？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingImageUri = null
+                    doImportImage(uri, true)
+                }) { Text("压缩") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingImageUri = null
+                    doImportImage(uri, false)
+                }) { Text("不压缩") }
+            },
+        )
     }
 
     if (showSecondHint) {
@@ -1412,11 +1455,20 @@ internal fun PlainTextEditor(
     sensitiveWords: List<String> = emptyList(),
     focusRequester: FocusRequester? = null,
     autoBlankLineOnNewline: Boolean = false,
+    keepBlankLinesOnPaste: Boolean = true,
+    typewriterMode: Boolean = false,
     onSelectionChange: (TextRange) -> Unit = {},
 ) {
     val indentFirstLineSp = if (firstLineIndent) fontSize * 2f else 0f
-    fun buildPlain(t: String): AnnotatedString {
+    fun buildPlain(t: String, cursor: Int = t.length): AnnotatedString {
         val builder = AnnotatedString.Builder(t)
+        if (typewriterMode && t.isNotEmpty()) {
+            val pos = cursor.coerceIn(0, t.length)
+            val lineStart = if (pos == 0) 0 else t.lastIndexOf('\n', (pos - 1).coerceAtLeast(0)).let { if (it < 0) 0 else it + 1 }
+            val lineEnd = t.indexOf('\n', pos).let { if (it < 0) t.length else it }
+            builder.addStyle(SpanStyle(color = colors.secondary.copy(alpha = 0.45f)), 0, t.length)
+            if (lineEnd > lineStart) builder.addStyle(SpanStyle(color = colors.ink), lineStart, lineEnd)
+        }
         if (indentFirstLineSp > 0f && t.isNotEmpty()) {
             builder.addStyle(
                 ParagraphStyle(textIndent = TextIndent(firstLine = indentFirstLineSp.sp)),
@@ -1436,8 +1488,8 @@ internal fun PlainTextEditor(
     var tfv by remember {
         mutableStateOf(TextFieldValue(buildPlain(text), selection = TextRange(text.length)))
     }
-    LaunchedEffect(text, indentFirstLineSp, sensitiveWords) {
-        val ann = buildPlain(text)
+    LaunchedEffect(text, indentFirstLineSp, sensitiveWords, typewriterMode, tfv.selection.start) {
+        val ann = buildPlain(text, tfv.selection.start)
         if (tfv.text != text || tfv.annotatedString != ann) {
             val s = tfv.selection.start.coerceIn(0, text.length)
             val e = tfv.selection.end.coerceIn(0, text.length)
@@ -1458,20 +1510,32 @@ internal fun PlainTextEditor(
             } else {
                 null
             }
-            if (paired != null) {
-                onTextChange(paired.first)
-                val ann = buildPlain(paired.first)
-                tfv = TextFieldValue(ann, selection = TextRange(paired.second.coerceIn(0, paired.first.length)))
-                onSelectionChange(tfv.selection)
-            } else if (blank != null) {
-                onTextChange(blank.first)
-                val ann = buildPlain(blank.first)
-                tfv = TextFieldValue(ann, selection = TextRange(blank.second.coerceIn(0, blank.first.length)))
+            var resultText = paired?.first ?: blank?.first ?: nv.text
+            var resultSel = when {
+                paired != null -> TextRange(paired.second.coerceIn(0, paired.first.length))
+                blank != null -> TextRange(blank.second.coerceIn(0, blank.first.length))
+                else -> nv.selection
+            }
+            if (!keepBlankLinesOnPaste) {
+                val normalized = MarkdownTools.normalizePastedText(previous, resultText)
+                if (normalized != null) {
+                    val removed = resultText.length - normalized.length
+                    resultText = normalized
+                    resultSel = TextRange((resultSel.start - removed).coerceIn(0, resultText.length))
+                    onTextChange(resultText)
+                    tfv = TextFieldValue(buildPlain(resultText, resultSel.start), selection = resultSel)
+                    onSelectionChange(tfv.selection)
+                    return@BasicTextField
+                }
+            }
+            if (paired != null || blank != null) {
+                onTextChange(resultText)
+                tfv = TextFieldValue(buildPlain(resultText, resultSel.start), selection = resultSel)
                 onSelectionChange(tfv.selection)
             } else {
                 onTextChange(nv.text)
                 onSelectionChange(nv.selection)
-                tfv = nv.copy(annotatedString = buildPlain(nv.text))
+                tfv = nv.copy(annotatedString = buildPlain(nv.text, nv.selection.start))
             }
         },
         readOnly = readOnly,
