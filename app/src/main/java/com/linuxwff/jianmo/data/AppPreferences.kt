@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -72,6 +73,14 @@ class AppPreferences(context: Context) {
         set(v) {
             _fontMode = v
             prefs.edit().putString(KEY_FONT_MODE, v).apply()
+        }
+
+    private var _imageCornerRadius by mutableIntStateOf(prefs.getInt(KEY_IMAGE_CORNER, 12))
+    var imageCornerRadius: Int
+        get() = _imageCornerRadius
+        set(v) {
+            _imageCornerRadius = v
+            prefs.edit().putInt(KEY_IMAGE_CORNER, v).apply()
         }
 
     private var _compactList by mutableStateOf(prefs.getBoolean(KEY_COMPACT_LIST, false))
@@ -231,6 +240,7 @@ class AppPreferences(context: Context) {
         private const val KEY_DAILY_GOAL = "daily_goal"
         private const val KEY_SENSITIVE_WORDS = "sensitive_words"
         private const val KEY_COMPACT_LIST = "compact_list"
+        private const val KEY_IMAGE_CORNER = "image_corner_radius"
         private const val KEY_AUTO_DELETE = "auto_delete_symbols"
         private const val KEY_AUTO_SYNC = "auto_sync"
         private const val KEY_WEBDAV_URL = "webdav_url"

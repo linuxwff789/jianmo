@@ -86,7 +86,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.3.3.2",
+                    title = "简墨 v0.3.3.3",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -166,6 +166,20 @@ fun SettingsScreen(app: AppState) {
                         TagButton(label = "暖纸", selected = app.prefs.paperStyle == "warm", onClick = { app.prefs.paperStyle = "warm" })
                         TagButton(label = "护眼", selected = app.prefs.paperStyle == "green", onClick = { app.prefs.paperStyle = "green" })
                         TagButton(label = "深灰", selected = app.prefs.paperStyle == "gray", onClick = { app.prefs.paperStyle = "gray" })
+                    }
+                }
+                CardDivider()
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(text = "图片圆角", fontSize = 16.sp, color = colors.ink)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0 to "直角", 8 to "小", 12 to "中", 24 to "大").forEach { (value, label) ->
+                            TagButton(
+                                label = label,
+                                selected = app.prefs.imageCornerRadius == value,
+                                onClick = { app.prefs.imageCornerRadius = value },
+                            )
+                        }
                     }
                 }
                 CardDivider()
@@ -353,7 +367,7 @@ fun SettingsScreen(app: AppState) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.3.3.2 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
+                    subtitle = "0.3.3.3 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }

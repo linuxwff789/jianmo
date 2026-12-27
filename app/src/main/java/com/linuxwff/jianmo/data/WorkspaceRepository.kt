@@ -1,11 +1,15 @@
 package com.linuxwff.jianmo.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
+import com.linuxwff.jianmo.editor.ImageTools
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import com.linuxwff.jianmo.editor.WritingStats
+import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -308,24 +312,56 @@ class WorkspaceRepository(context: Context) {
     fun importImage(context: Context, uri: Uri): String? {
         return try {
             val mime = context.contentResolver.getType(uri).orEmpty()
-            val ext = when {
+            var ext = when {
                 mime.contains("png") -> "png"
                 mime.contains("webp") -> "webp"
                 mime.contains("gif") -> "gif"
                 mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
                 else -> "png"
             }
+            val original = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+            var data: ByteArray? = null
+            if (ext != "gif" && ImageTools.shouldCompress(original.size.toLong())) {
+                val tmp = File(imagesDir, "src-${UUID.randomUUID()}.tmp")
+                try {
+                    tmp.writeBytes(original)
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(tmp.absolutePath, bounds)
+                    val (tw, th) = ImageTools.targetSize(bounds.outWidth, bounds.outHeight)
+                    if (tw > 0 && th > 0) {
+                        var sample = 1
+                        while (bounds.outWidth / (sample * 2) >= tw && bounds.outHeight / (sample * 2) >= th) {
+                            sample *= 2
+                        }
+                        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                        val decoded = BitmapFactory.decodeFile(tmp.absolutePath, decodeOpts)
+                        if (decoded != null) {
+                            val scaled = if (decoded.width == tw && decoded.height == th) decoded else Bitmap.createScaledBitmap(decoded, tw, th, true)
+                            val out = ByteArrayOutputStream()
+                            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                            val compressed = out.toByteArray()
+                            if (compressed.size < original.size) {
+                                data = compressed
+                                ext = "jpg"
+                            }
+                            if (scaled !== decoded) scaled.recycle()
+                            decoded.recycle()
+                        }
+                    }
+                } finally {
+                    tmp.delete()
+                }
+            }
+            val finalBytes = data ?: original
             val name = "img-${UUID.randomUUID()}.$ext"
             val target = File(imagesDir, name)
             imagesDir.mkdirs()
             val tmp = File(imagesDir, "$name.tmp")
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(tmp).use { out ->
-                    input.copyTo(out)
-                    out.flush()
-                    try { out.fd.sync() } catch (_: Throwable) {}
-                }
-            } ?: return null
+            FileOutputStream(tmp).use { out ->
+                out.write(finalBytes)
+                out.flush()
+                try { out.fd.sync() } catch (_: Throwable) {}
+            }
             if (target.exists()) target.delete()
             if (!tmp.renameTo(target)) {
                 tmp.copyTo(target, overwrite = true)
@@ -334,6 +370,25 @@ class WorkspaceRepository(context: Context) {
             "images/$name"
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    fun listImages(): List<File> {
+        return try {
+            imagesDir.listFiles { f -> f.isFile && !f.name.endsWith(".tmp") && !f.name.startsWith(".") }
+                ?.sortedByDescending { it.lastModified() } ?: emptyList()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    fun deleteImage(path: String): Boolean {
+        return try {
+            val rel = path.trim().removePrefix("images/")
+            if (rel.isEmpty() || rel.contains("..") || rel.contains('/') || rel.contains('\\')) return false
+            File(imagesDir, rel).delete()
+        } catch (_: Throwable) {
+            false
         }
     }
 

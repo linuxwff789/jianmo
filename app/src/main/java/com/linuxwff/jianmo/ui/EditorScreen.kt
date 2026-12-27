@@ -119,6 +119,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 fun EditorScreen(
@@ -142,6 +143,9 @@ fun EditorScreen(
     var locked by remember(articleId) { mutableStateOf(initialMeta?.locked == true) }
     var sourceSelection by remember(articleId) { mutableStateOf(TextRange(initialBody.length)) }
     var showMore by remember { mutableStateOf(false) }
+    var showImages by remember { mutableStateOf(false) }
+    var imageFiles by remember { mutableStateOf<List<File>>(emptyList()) }
+    var pendingDeleteImage by remember { mutableStateOf<String?>(null) }
     var showLinkDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showFindReplace by remember { mutableStateOf(false) }
@@ -521,6 +525,17 @@ fun EditorScreen(
                         onClick = { showMore = false; showDeleteDialog = true },
                     )
                     DropdownMenuItem(
+                        text = { Text("图片资源") },
+                        leadingIcon = { Icon(Icons.Outlined.Image, null) },
+                        onClick = {
+                            showMore = false
+                            scope.launch {
+                                imageFiles = withContext(Dispatchers.IO) { app.repo.listImages() }
+                                showImages = true
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text(if (editing) "预览" else "继续编辑") },
                         leadingIcon = { Icon(if (editing) Icons.Outlined.Visibility else Icons.Outlined.Edit, null) },
                         onClick = {
@@ -595,6 +610,7 @@ fun EditorScreen(
                     autoPair = app.prefs.autoPair,
                     autoDeleteSymbols = app.prefs.autoDeleteSymbols,
                     sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
+                    imageCornerRadius = app.prefs.imageCornerRadius,
                     header = { titleField() },
                 )
             }
@@ -651,6 +667,76 @@ fun EditorScreen(
                 enabled = editing && !locked && (if (format == "text") textRedo.isNotEmpty() else editorState.canRedo()),
             )
         }
+    }
+
+    if (showImages) {
+        AlertDialog(
+            onDismissRequest = { showImages = false },
+            containerColor = colors.card,
+            title = { Text("图片资源") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (imageFiles.isEmpty()) {
+                        Text("暂无图片资源", fontSize = 14.sp, color = colors.secondary)
+                    }
+                    imageFiles.forEach { file ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(file.name, fontSize = 13.sp, color = colors.ink, maxLines = 1)
+                                Text("${(file.length() / 1024).coerceAtLeast(1)} KB", fontSize = 11.5.sp, color = colors.secondary)
+                            }
+                            TextButton(onClick = {
+                                val rel = "images/${file.name}"
+                                val alt = file.nameWithoutExtension
+                                if (format == "markdown") {
+                                    editorState.insertAfterActive(MdBlock(kind = BlockKind.IMAGE, imagePath = rel, alt = alt))
+                                } else {
+                                    insertSnippet("![$alt]($rel)")
+                                }
+                                showImages = false
+                            }) { Text("插入") }
+                            TextButton(onClick = { pendingDeleteImage = file.name }) {
+                                Text("删除", color = Color(0xFFFF3B30))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showImages = false }) { Text("关闭") }
+            },
+        )
+    }
+
+    val pendingDelImg = pendingDeleteImage
+    if (pendingDelImg != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteImage = null },
+            containerColor = colors.card,
+            title = { Text("删除图片") },
+            text = { Text("确定删除图片资源《$pendingDelImg》吗？文章中的图片引用将失效。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDeleteImage = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { app.repo.deleteImage("images/$pendingDelImg") }
+                        imageFiles = withContext(Dispatchers.IO) { app.repo.listImages() }
+                        app.toast("已删除图片")
+                    }
+                }) { Text("删除", color = Color(0xFFFF3B30)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteImage = null }) { Text("取消") }
+            },
+        )
     }
 
     if (showLinkDialog) {

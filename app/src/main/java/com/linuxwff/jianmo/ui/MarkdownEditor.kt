@@ -164,6 +164,7 @@ fun MarkdownEditor(
     autoPair: Boolean = false,
     autoDeleteSymbols: Boolean = false,
     sensitiveWords: List<String> = emptyList(),
+    imageCornerRadius: Int = 12,
     header: (@Composable () -> Unit)? = null,
 ) {
     LazyColumn(
@@ -201,6 +202,7 @@ fun MarkdownEditor(
                     autoPair = autoPair,
                     autoDeleteSymbols = autoDeleteSymbols,
                     sensitiveWords = sensitiveWords,
+                    imageCornerRadius = imageCornerRadius,
                 )
             }
         }
@@ -232,6 +234,7 @@ private fun BlockView(
     autoPair: Boolean = false,
     autoDeleteSymbols: Boolean = false,
     sensitiveWords: List<String> = emptyList(),
+    imageCornerRadius: Int = 12,
 ) {
     val focusRequester = remember(block.id) { FocusRequester() }
     LaunchedEffect(state.requestFocusId) {
@@ -245,7 +248,7 @@ private fun BlockView(
     }
     when (block.kind) {
         BlockKind.DIVIDER -> DividerBlock(state, block, readOnly, colors)
-        BlockKind.IMAGE -> ImageBlock(state, block, readOnly, colors, resolveImage)
+        BlockKind.IMAGE -> ImageBlock(state, block, readOnly, colors, resolveImage, imageCornerRadius)
         BlockKind.TABLE -> TableBlock(state, block, readOnly, fontSize, colors)
         BlockKind.CODE -> CodeBlock(state, block, readOnly, fontSize, colors)
         BlockKind.FORMULA -> FormulaBlock(state, block, readOnly, fontSize, colors)
@@ -763,6 +766,7 @@ private fun ImageBlock(
     readOnly: Boolean,
     colors: AppColors,
     resolveImage: (String) -> File,
+    imageCornerRadius: Int = 12,
 ) {
     val bitmap by produceState<ImageBitmap?>(initialValue = null, block.imagePath) {
         value = withContext(Dispatchers.IO) {
@@ -777,7 +781,7 @@ private fun ImageBlock(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(imageCornerRadius.coerceAtLeast(0).dp))
             .background(colors.chip)
             .padding(8.dp),
     ) {
@@ -787,7 +791,10 @@ private fun ImageBlock(
                 bitmap = bmp,
                 contentDescription = block.alt,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .clip(RoundedCornerShape(imageCornerRadius.coerceAtLeast(0).dp)),
             )
         } else {
             Text("图片：${block.imagePath}", fontSize = 12.sp, color = colors.secondary)
