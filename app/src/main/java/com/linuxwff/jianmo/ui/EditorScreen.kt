@@ -435,15 +435,15 @@ fun EditorScreen(
     ) {
         if (!(app.prefs.hideTopBarOnScroll && topBarHidden)) {
         Box(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
         ) {
             Box(modifier = Modifier.align(if (app.secondEditorMode) Alignment.CenterEnd else Alignment.CenterStart)) {
-                RoundButton(onClick = onOpenDrawer, icon = Icons.Outlined.Menu, contentDescription = "篇章")
+                RoundButton(onClick = onOpenDrawer, icon = Icons.Outlined.Menu, contentDescription = "篇章", size = 36.dp)
             }
             Box(modifier = Modifier.align(if (app.secondEditorMode) Alignment.CenterStart else Alignment.CenterEnd)) {
                 Row(
                     modifier = Modifier
-                        .height(46.dp)
+                        .height(38.dp)
                         .clip(RoundedCornerShape(50))
                         .background(colors.card)
                         .border(1.dp, colors.border.copy(alpha = 0.6f), RoundedCornerShape(50)),
@@ -459,12 +459,12 @@ fun EditorScreen(
                                 role = Role.Button
                                 contentDescription = if (format == "text") "Markdown" else "源码"
                             }
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = "M↓",
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (format == "markdown") colors.accent else colors.ink,
                         )
@@ -477,14 +477,14 @@ fun EditorScreen(
                                 role = Role.Button
                                 contentDescription = "更多"
                             }
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.MoreVert,
                             contentDescription = null,
                             tint = colors.ink,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(19.dp),
                         )
                     }
                 }
@@ -908,7 +908,7 @@ fun EditorScreen(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -917,9 +917,9 @@ fun EditorScreen(
                     .background(colors.card)
                     .border(1.dp, colors.border.copy(alpha = 0.6f), RoundedCornerShape(50))
                     .clickable { app.screen = AppScreen.Settings }
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
-                Text("简墨", fontSize = 15.sp, color = colors.ink)
+                Text("简墨", fontSize = 14.sp, color = colors.ink)
             }
             Spacer(Modifier.weight(1f))
             RoundButton(
@@ -927,13 +927,15 @@ fun EditorScreen(
                 icon = Icons.Outlined.Undo,
                 contentDescription = "撤销",
                 enabled = editing && !locked && (if (format == "text") textUndo.isNotEmpty() else editorState.canUndo()),
+                size = 36.dp,
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             RoundButton(
                 onClick = { if (editing && !locked) { if (format == "text") redoText() else editorState.redo() } },
                 icon = Icons.Outlined.Redo,
                 contentDescription = "重做",
                 enabled = editing && !locked && (if (format == "text") textRedo.isNotEmpty() else editorState.canRedo()),
+                size = 36.dp,
             )
         }
     }
@@ -1466,40 +1468,47 @@ private fun QuickInputBar(
     var page by remember { mutableStateOf(0) }
     val safePage = page.coerceIn(0, bars.size - 1)
     val current = bars[safePage]
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.chip.copy(alpha = 0.55f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            bars.forEachIndexed { index, (barIndex, _) ->
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (safePage == index) colors.accentSoft else Color.Transparent)
-                        .clickable { page = index }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text("栏${barIndex + 1}", fontSize = 11.5.sp, color = if (safePage == index) colors.accent else colors.secondary)
-                }
+        bars.forEachIndexed { index, (barIndex, _) ->
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (safePage == index) colors.accentSoft else Color.Transparent)
+                    .clickable { page = index }
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    "${barIndex + 1}",
+                    fontSize = 11.sp,
+                    fontWeight = if (safePage == index) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (safePage == index) colors.accent else colors.secondary,
+                    modifier = Modifier.semantics { contentDescription = "快捷栏${barIndex + 1}" },
+                )
             }
         }
-        Spacer(Modifier.height(3.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            current.second.forEach { token ->
-                TagButton(
-                    label = QuickBarConfig.label(token, customSnippets),
-                    selected = false,
-                    onClick = { onAction(token) },
+        Box(Modifier.width(1.dp).height(16.dp).background(colors.divider))
+        current.second.forEach { token ->
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(colors.chip)
+                    .clickable { onAction(token) }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = QuickBarConfig.label(token, customSnippets),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.ink,
                 )
             }
         }
