@@ -425,7 +425,34 @@ class WorkspaceRepository(context: Context) {
         return if (f.isAbsolute) f else File(baseDir, path)
     }
 
-    fun importImage(context: Context, uri: Uri): String? {
+    fun imageSize(context: Context, uri: Uri): Long {
+        return try {
+            var size = -1L
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (idx >= 0) size = c.getLong(idx)
+                }
+            }
+            if (size <= 0L) {
+                context.contentResolver.openInputStream(uri)?.use { inp ->
+                    val buf = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val n = inp.read(buf)
+                        if (n <= 0) break
+                        total += n
+                    }
+                    size = total
+                }
+            }
+            if (size > 0L) size else 0L
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    fun importImage(context: Context, uri: Uri, compressLarge: Boolean = true): String? {
         return try {
             val mime = context.contentResolver.getType(uri).orEmpty()
             var ext = when {
@@ -437,7 +464,7 @@ class WorkspaceRepository(context: Context) {
             }
             val original = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
             var data: ByteArray? = null
-            if (ext != "gif" && ImageTools.shouldCompress(original.size.toLong())) {
+            if (compressLarge && ext != "gif" && ImageTools.shouldCompress(original.size.toLong())) {
                 val tmp = File(imagesDir, "src-${UUID.randomUUID()}.tmp")
                 try {
                     tmp.writeBytes(original)

@@ -67,9 +67,15 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (::appState.isInitialized) appState.onAppForeground()
+    }
+
     override fun onStop() {
         super.onStop()
         if (::appState.isInitialized) {
+            appState.onAppBackground()
             appState.flushCurrentBody()
         }
     }

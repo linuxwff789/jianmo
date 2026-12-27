@@ -50,6 +50,8 @@ class AppState(context: Context) {
     var dualPane by mutableStateOf(false)
     var imeVisible by mutableStateOf(false)
     var secondEditorMode by mutableStateOf(false)
+    var appLocked by mutableStateOf(prefs.appLock)
+    private var backgroundAt: Long = 0L
     var secondArticleId by mutableStateOf<String?>(null)
 
     private var librarySaveJob: Job? = null
@@ -86,6 +88,18 @@ class AppState(context: Context) {
             currentId = visibleArticles.firstOrNull()?.id
         }
         loaded = true
+    }
+
+    fun onAppBackground() {
+        backgroundAt = System.currentTimeMillis()
+    }
+
+    fun onAppForeground() {
+        if (prefs.appLock && !appLocked && backgroundAt > 0L &&
+            System.currentTimeMillis() - backgroundAt >= 3 * 60 * 1000L
+        ) {
+            appLocked = true
+        }
     }
 
     fun selectArticle(id: String) {

@@ -133,7 +133,7 @@ object MarkdownTools {
             val minLen = minOf(oldText.length, newText.length)
             var p = 0
             while (p < minLen && oldText[p] == newText[p]) p++
-            if (p < newText.length && newText.substring(p + 1) == oldText.substring(p)) {
+            if (p == oldText.length && p < newText.length && newText.substring(p + 1) == oldText.substring(p)) {
                 val inserted = newText[p]
                 val close = OPEN_TO_CLOSE[inserted] ?: return null
                 if (p < oldText.length && oldText[p] == close) return null
@@ -182,5 +182,19 @@ object MarkdownTools {
         val newText = text.substring(0, s) + wrapped + text.substring(e)
         val cursor = if (selected.isEmpty()) s + open.length else s + wrapped.length
         return newText to cursor
+    }
+    fun normalizePastedText(oldText: String, newText: String): String? {
+        if (newText.length <= oldText.length + 8 || !newText.contains("\n\n")) return null
+        var p = 0
+        while (p < oldText.length && p < newText.length && oldText[p] == newText[p]) p++
+        var s = 0
+        while (s < oldText.length - p && s < newText.length - p &&
+            oldText[oldText.length - 1 - s] == newText[newText.length - 1 - s]
+        ) s++
+        val inserted = newText.substring(p, newText.length - s)
+        if (!inserted.contains("\n")) return null
+        val fixed = inserted.lines().filter { it.isNotBlank() }.joinToString("\n")
+        if (fixed == inserted) return null
+        return newText.substring(0, p) + fixed + newText.substring(newText.length - s)
     }
 }

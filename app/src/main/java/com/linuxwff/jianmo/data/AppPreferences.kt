@@ -99,7 +99,7 @@ class AppPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_HIDE_TOP_BAR_ON_SCROLL, v).apply()
         }
 
-    private var _newArticleCursor by mutableStateOf(prefs.getString(KEY_NEW_ARTICLE_CURSOR, "title") ?: "title")
+    private var _newArticleCursor by mutableStateOf(prefs.getString(KEY_NEW_ARTICLE_CURSOR, "body") ?: "body")
     var newArticleCursor: String
         get() = _newArticleCursor
         set(v) {
@@ -129,6 +129,22 @@ class AppPreferences(context: Context) {
         set(v) {
             _appLockPin = v
             prefs.edit().putString(KEY_APP_LOCK_PIN, v).apply()
+        }
+
+    private var _pasteKeepBlankLines by mutableStateOf(prefs.getBoolean(KEY_PASTE_KEEP_BLANK, true))
+    var pasteKeepBlankLines: Boolean
+        get() = _pasteKeepBlankLines
+        set(v) {
+            _pasteKeepBlankLines = v
+            prefs.edit().putBoolean(KEY_PASTE_KEEP_BLANK, v).apply()
+        }
+
+    private var _typewriterMode by mutableStateOf(prefs.getBoolean(KEY_TYPEWRITER_MODE, false))
+    var typewriterMode: Boolean
+        get() = _typewriterMode
+        set(v) {
+            _typewriterMode = v
+            prefs.edit().putBoolean(KEY_TYPEWRITER_MODE, v).apply()
         }
 
     private var _listSortMode by mutableStateOf(prefs.getString(KEY_LIST_SORT_MODE, "updated_desc") ?: "updated_desc")
@@ -322,6 +338,8 @@ class AppPreferences(context: Context) {
         private const val KEY_COMPACT_LIST = "compact_list"
         private const val KEY_IMAGE_CORNER = "image_corner_radius"
         private const val KEY_LIST_SORT_MODE = "list_sort_mode"
+        private const val KEY_PASTE_KEEP_BLANK = "paste_keep_blank"
+        private const val KEY_TYPEWRITER_MODE = "typewriter_mode"
         private const val KEY_HIDE_STATUS_BAR = "hide_status_bar"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_HIDE_TOP_BAR_ON_SCROLL = "hide_top_bar_on_scroll"

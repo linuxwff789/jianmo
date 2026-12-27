@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -47,29 +48,16 @@ fun JianMoRoot(app: AppState) {
         val activity = view.context as? FragmentActivity
         SideEffect {
             view.keepScreenOn = app.prefs.keepScreenOn
-            val window = activity?.window
-            if (window != null) {
-                try {
-                    val controller = WindowCompat.getInsetsController(window, view)
-                    if (app.prefs.hideStatusBar) {
-                        controller.hide(WindowInsetsCompat.Type.statusBars())
-                    } else {
-                        controller.show(WindowInsetsCompat.Type.statusBars())
-                    }
-                } catch (_: Throwable) {
-                }
-            }
         }
-        var unlocked by remember { mutableStateOf(!app.prefs.appLock) }
         LaunchedEffect(app.prefs.appLock) {
-            if (!app.prefs.appLock) unlocked = true
+            if (!app.prefs.appLock) app.appLocked = false
         }
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = colors.bg,
         ) {
-            if (app.prefs.appLock && !unlocked) {
-                LockScreen(app, colors) { unlocked = true }
+            if (app.prefs.appLock && app.appLocked) {
+                LockScreen(app, colors) { app.appLocked = false }
             } else {
                 when (app.screen) {
                     AppScreen.Home -> HomeScreen(app)
@@ -77,6 +65,33 @@ fun JianMoRoot(app: AppState) {
                     AppScreen.Sync -> SyncScreen(app)
                     AppScreen.TimeMachine -> TimeMachineScreen(app)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun EditorWindowChrome(hideStatusBar: Boolean) {
+    val view = LocalView.current
+    val activity = view.context as? FragmentActivity
+    DisposableEffect(hideStatusBar) {
+        val window = activity?.window
+        if (window != null) {
+            try {
+                val controller = WindowCompat.getInsetsController(window, view)
+                if (hideStatusBar) {
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.statusBars())
+                }
+            } catch (_: Throwable) {}
+        }
+        onDispose {
+            if (window != null) {
+                try {
+                    WindowCompat.getInsetsController(window, view)
+                        .show(WindowInsetsCompat.Type.statusBars())
+                } catch (_: Throwable) {}
             }
         }
     }
