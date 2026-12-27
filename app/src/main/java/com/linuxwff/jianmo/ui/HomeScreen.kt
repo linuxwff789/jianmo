@@ -27,11 +27,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalNavigationDrawer
@@ -57,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linuxwff.jianmo.AppState
 import com.linuxwff.jianmo.editor.MarkdownTools
+import com.linuxwff.jianmo.data.ArticleGrouping
 import com.linuxwff.jianmo.data.ArticleMeta
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -135,6 +142,11 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
     var pendingDelete by remember { mutableStateOf<ArticleMeta?>(null) }
     var pendingPurge by remember { mutableStateOf<ArticleMeta?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
+    var showVolumeDialog by remember { mutableStateOf(false) }
+    var volumeDraft by remember { mutableStateOf("") }
+    var showDeleteEmptyConfirm by remember { mutableStateOf(false) }
+    val collapsedVolumes = remember { mutableStateMapOf<String, Boolean>() }
     val summaries = remember { mutableStateMapOf<String, String>() }
     val wordCounts = remember { mutableStateMapOf<String, Int>() }
     val deleted = app.articles.filter { it.deleted }.sortedByDescending { it.updatedAt }
@@ -197,6 +209,51 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                 contentDescription = "新建文章",
                 size = 38.dp,
             )
+            Spacer(Modifier.width(8.dp))
+            Box {
+                RoundButton(
+                    onClick = { showMore = true },
+                    icon = Icons.Outlined.MoreVert,
+                    contentDescription = "篇章更多",
+                    size = 38.dp,
+                )
+                DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }, containerColor = colors.card) {
+                    DropdownMenuItem(
+                        text = { Text("简洁列表模式") },
+                        trailingIcon = {
+                            if (app.prefs.compactList) Icon(Icons.Outlined.Check, null, tint = colors.accent)
+                        },
+                        onClick = {
+                            app.prefs.compactList = !app.prefs.compactList
+                            showMore = false
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("移动当前文章到卷…") },
+                        onClick = {
+                            volumeDraft = app.currentArticle?.volume ?: ""
+                            showMore = false
+                            showVolumeDialog = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("收起所有卷") },
+                        onClick = {
+                            list.mapNotNull { it.volume.trim().takeIf { v -> v.isNotEmpty() } }
+                                .distinct()
+                                .forEach { collapsedVolumes[it] = true }
+                            showMore = false
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("删除所有空文章") },
+                        onClick = {
+                            showMore = false
+                            showDeleteEmptyConfirm = true
+                        },
+                    )
+                }
+            }
         }
 
         if (searchOpen) {
@@ -208,24 +265,42 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
             )
         }
 
+        val groups = ArticleGrouping.group(list)
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            items(list, key = { it.id }) { article ->
-                DrawerItem(
-                    article = article,
-                    summary = summaries[article.id].orEmpty(),
-                    wordCount = wordCounts[article.id] ?: 0,
-                    selected = app.currentId == article.id,
-                    onClick = {
-                        app.selectArticle(article.id)
-                        onClose()
-                    },
-                    onLongClick = { pendingDelete = article },
-                    onDelete = { pendingDelete = article },
-                )
+            groups.forEach { group ->
+                if (group.volume.isNotEmpty()) {
+                    item(key = "volume-${group.volume}") {
+                        VolumeHeader(
+                            volume = group.volume,
+                            count = group.articles.size,
+                            collapsed = collapsedVolumes[group.volume] == true,
+                            onClick = {
+                                collapsedVolumes[group.volume] = collapsedVolumes[group.volume] != true
+                            },
+                        )
+                    }
+                }
+                if (group.volume.isEmpty() || collapsedVolumes[group.volume] != true) {
+                    items(group.articles, key = { it.id }) { article ->
+                        DrawerItem(
+                            article = article,
+                            summary = summaries[article.id].orEmpty(),
+                            wordCount = wordCounts[article.id] ?: 0,
+                            compact = app.prefs.compactList,
+                            selected = app.currentId == article.id,
+                            onClick = {
+                                app.selectArticle(article.id)
+                                onClose()
+                            },
+                            onLongClick = { pendingDelete = article },
+                            onDelete = { pendingDelete = article },
+                        )
+                    }
+                }
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
@@ -364,6 +439,93 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
             },
         )
     }
+
+    if (showVolumeDialog) {
+        AlertDialog(
+            onDismissRequest = { showVolumeDialog = false },
+            containerColor = colors.card,
+            title = { Text("移动到卷") },
+            text = {
+                Column {
+                    Text("输入卷名，留空表示移出卷：", fontSize = 12.5.sp, color = colors.secondary)
+                    Spacer(Modifier.height(10.dp))
+                    FlatField(
+                        value = volumeDraft,
+                        onValueChange = { volumeDraft = it },
+                        placeholder = "例如：卷一",
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = app.currentId
+                    if (id != null) {
+                        val name = volumeDraft.trim()
+                        app.setArticleVolume(id, name)
+                        app.toast(if (name.isEmpty()) "已移出卷" else "已移动到《$name》")
+                    }
+                    showVolumeDialog = false
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVolumeDialog = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showDeleteEmptyConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteEmptyConfirm = false },
+            containerColor = colors.card,
+            title = { Text("删除所有空文章") },
+            text = { Text("将把标题和正文都为空的文章移入废纸篓，确定继续吗？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteEmptyConfirm = false
+                    app.deleteEmptyArticles { count ->
+                        app.toast(if (count > 0) "已删除 $count 篇空文章" else "没有空文章")
+                    }
+                }) { Text("删除", color = Color(0xFFFF3B30)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteEmptyConfirm = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun VolumeHeader(
+    volume: String,
+    count: Int,
+    collapsed: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.chip.copy(alpha = 0.75f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (collapsed) Icons.Outlined.KeyboardArrowRight else Icons.Outlined.KeyboardArrowDown,
+            contentDescription = if (collapsed) "展开卷" else "收起卷",
+            tint = colors.secondary,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "$volume ($count)",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.ink,
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -372,6 +534,7 @@ private fun DrawerItem(
     article: ArticleMeta,
     summary: String,
     wordCount: Int,
+    compact: Boolean = false,
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -385,7 +548,7 @@ private fun DrawerItem(
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) colors.chip else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 10.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
@@ -397,7 +560,7 @@ private fun DrawerItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (summary.isNotBlank()) {
+                if (!compact && summary.isNotBlank()) {
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = summary,
@@ -408,7 +571,7 @@ private fun DrawerItem(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
                 Text(
                     text = "更新于 ${formatShortDate(article.updatedAt)}, $wordCount 字",
                     fontSize = 11.5.sp,

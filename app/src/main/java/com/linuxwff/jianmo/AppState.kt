@@ -189,6 +189,43 @@ class AppState(context: Context) {
         }
     }
 
+    fun setArticleVolume(id: String, volume: String) {
+        val idx = articles.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        val normalized = volume.trim()
+        if (articles[idx].volume == normalized) return
+        articles[idx] = articles[idx].copy(volume = normalized)
+        scheduleLibrarySave()
+        scheduleAutoSync()
+    }
+
+    fun deleteEmptyArticles(onDone: (Int) -> Unit = {}) {
+        scope.launch {
+            val snapshot = visibleArticles
+            val empties = withContext(Dispatchers.IO) {
+                snapshot.filter { it.title.isBlank() && repo.readBody(it.id).isBlank() }
+            }
+            if (empties.isEmpty()) {
+                onDone(0)
+                return@launch
+            }
+            val ids = empties.map { it.id }.toSet()
+            val now = System.currentTimeMillis()
+            for (i in articles.indices) {
+                if (articles[i].id in ids && !articles[i].deleted) {
+                    articles[i] = articles[i].copy(deleted = true, updatedAt = now)
+                }
+            }
+            if (currentId in ids) {
+                val next = visibleArticles.firstOrNull()
+                if (next != null) currentId = next.id else createArticleInternal(title = "", select = true)
+            }
+            scheduleLibrarySave()
+            scheduleAutoSync()
+            onDone(empties.size)
+        }
+    }
+
     fun setLocked(id: String, locked: Boolean) {
         val idx = articles.indexOfFirst { it.id == id }
         if (idx < 0) return

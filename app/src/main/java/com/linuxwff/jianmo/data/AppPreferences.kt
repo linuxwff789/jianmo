@@ -74,6 +74,14 @@ class AppPreferences(context: Context) {
             prefs.edit().putString(KEY_FONT_MODE, v).apply()
         }
 
+    private var _compactList by mutableStateOf(prefs.getBoolean(KEY_COMPACT_LIST, false))
+    var compactList: Boolean
+        get() = _compactList
+        set(v) {
+            _compactList = v
+            prefs.edit().putBoolean(KEY_COMPACT_LIST, v).apply()
+        }
+
     private var _paperStyle by mutableStateOf(prefs.getString(KEY_PAPER_STYLE, "default") ?: "default")
     var paperStyle: String
         get() = _paperStyle
@@ -222,6 +230,7 @@ class AppPreferences(context: Context) {
         private const val KEY_QUICK_SNIPPETS = "quick_snippets"
         private const val KEY_DAILY_GOAL = "daily_goal"
         private const val KEY_SENSITIVE_WORDS = "sensitive_words"
+        private const val KEY_COMPACT_LIST = "compact_list"
         private const val KEY_AUTO_DELETE = "auto_delete_symbols"
         private const val KEY_AUTO_SYNC = "auto_sync"
         private const val KEY_WEBDAV_URL = "webdav_url"

@@ -51,6 +51,7 @@ class WorkspaceRepository(context: Context) {
                         deleted = o.optBoolean("deleted", false),
                         format = o.optString("format", "text").ifBlank { "text" },
                         locked = o.optBoolean("locked", false),
+                        volume = o.optString("volume", ""),
                     )
                 )
             }
@@ -76,6 +77,7 @@ class WorkspaceRepository(context: Context) {
                         put("deleted", a.deleted)
                         put("format", a.format)
                         put("locked", a.locked)
+                        put("volume", a.volume)
                     }
                 )
             }

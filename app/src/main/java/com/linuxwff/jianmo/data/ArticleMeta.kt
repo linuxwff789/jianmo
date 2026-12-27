@@ -8,4 +8,5 @@ data class ArticleMeta(
     val deleted: Boolean = false,
     val format: String = "text",
     val locked: Boolean = false,
+    val volume: String = "",
 )
