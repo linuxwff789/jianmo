@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -664,6 +665,13 @@ fun EditorScreen(
                     typewriterMode = app.prefs.typewriterMode,
                     selection = sourceSelection,
                     onLayout = { textLayout = it },
+                    onRequestEdit = if (!editing && !locked) {
+                        { offset ->
+                            sourceSelection = TextRange(offset.coerceIn(0, textBody.length))
+                            editing = true
+                            try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
+                        }
+                    } else null,
                     onSelectionChange = { sourceSelection = it },
                     )
                 }
@@ -1567,8 +1575,10 @@ internal fun PlainTextEditor(
     typewriterMode: Boolean = false,
     selection: TextRange? = null,
     onLayout: (TextLayoutResult) -> Unit = {},
+    onRequestEdit: ((Int) -> Unit)? = null,
     onSelectionChange: (TextRange) -> Unit = {},
 ) {
+    var localLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val indentFirstLineSp = if (firstLineIndent) fontSize * 2f else 0f
     fun buildPlain(t: String, cursor: Int = t.length): AnnotatedString {
         val builder = AnnotatedString.Builder(t)
@@ -1663,12 +1673,26 @@ internal fun PlainTextEditor(
             fontFamily = fontFamily,
         ),
         cursorBrush = SolidColor(colors.accent),
-        onTextLayout = { onLayout(it) },
+        onTextLayout = {
+            localLayout = it
+            onLayout(it)
+        },
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 420.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .padding(horizontal = horizontalMargin.dp, vertical = 6.dp),
+            .padding(horizontal = horizontalMargin.dp, vertical = 6.dp)
+            .then(
+                if (readOnly && onRequestEdit != null) {
+                    Modifier.pointerInput(readOnly, text) {
+                        detectTapGestures { pos ->
+                            localLayout?.let { layout ->
+                                onRequestEdit(layout.getOffsetForPosition(pos))
+                            }
+                        }
+                    }
+                } else Modifier,
+            ),
     )
 }
 
