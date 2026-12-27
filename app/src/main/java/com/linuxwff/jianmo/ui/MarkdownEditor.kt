@@ -164,11 +164,15 @@ fun MarkdownEditor(
     autoPair: Boolean = false,
     autoDeleteSymbols: Boolean = false,
     sensitiveWords: List<String> = emptyList(),
+    header: (@Composable () -> Unit)? = null,
 ) {
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = horizontalMargin.dp, vertical = 6.dp),
     ) {
+        if (header != null) {
+            item(key = "editor-title-header") { header() }
+        }
         itemsIndexed(state.blocks, key = { _, b -> b.id }) { index, block ->
             val prev = if (index > 0) state.blocks.getOrNull(index - 1) else null
             val next = if (index + 1 < state.blocks.size) state.blocks.getOrNull(index + 1) else null

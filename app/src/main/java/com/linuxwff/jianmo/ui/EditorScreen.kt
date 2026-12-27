@@ -296,6 +296,44 @@ fun EditorScreen(
     val currentPlainText = if (format == "text") textBody else editorState.plainText()
     val wordCount = MarkdownTools.countWords(currentPlainText, app.prefs.wordCountMode)
 
+    val titleField: @Composable () -> Unit = {
+        BasicTextField(
+            value = title,
+            onValueChange = {
+                if (!locked && editing) {
+                    title = it
+                    app.updateTitle(articleId, it)
+                }
+            },
+            readOnly = locked || !editing,
+            singleLine = true,
+            textStyle = TextStyle(
+                fontSize = app.prefs.titleFontSize.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.ink,
+                textAlign = TextAlign.Center,
+            ),
+            cursorBrush = SolidColor(colors.accent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (format == "markdown") 6.dp else 24.dp)
+                .padding(top = 10.dp, bottom = 14.dp),
+            decorationBox = { inner ->
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (title.isEmpty()) {
+                        Text(
+                            "标题",
+                            fontSize = app.prefs.titleFontSize.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.secondary.copy(alpha = 0.55f),
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -483,6 +521,14 @@ fun EditorScreen(
                         onClick = { showMore = false; showDeleteDialog = true },
                     )
                     DropdownMenuItem(
+                        text = { Text(if (editing) "预览" else "继续编辑") },
+                        leadingIcon = { Icon(if (editing) Icons.Outlined.Visibility else Icons.Outlined.Edit, null) },
+                        onClick = {
+                            showMore = false
+                            if (!locked) editing = !editing else app.toast("文章已锁定，请先解锁")
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text("设置") },
                         leadingIcon = { Icon(Icons.Outlined.Settings, null) },
                         onClick = { showMore = false; app.screen = AppScreen.Settings },
@@ -499,45 +545,15 @@ fun EditorScreen(
             LabelPill(text = wordCount.toString())
         }
 
-        BasicTextField(
-            value = title,
-            onValueChange = {
-                if (!locked) {
-                    title = it
-                    app.updateTitle(articleId, it)
-                }
-            },
-            readOnly = locked,
-            singleLine = true,
-            textStyle = TextStyle(
-                fontSize = app.prefs.titleFontSize.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.ink,
-                textAlign = TextAlign.Center,
-            ),
-            cursorBrush = SolidColor(colors.accent),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(top = 10.dp, bottom = 14.dp),
-            decorationBox = { inner ->
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (title.isEmpty()) {
-                        Text(
-                            "标题",
-                            fontSize = app.prefs.titleFontSize.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.secondary.copy(alpha = 0.55f),
-                        )
-                    }
-                    inner()
-                }
-            },
-        )
-
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (format == "text") {
-                PlainTextEditor(
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    titleField()
+                    PlainTextEditor(
                     text = textBody,
                     onTextChange = { newText ->
                         if (editing && newText != textBody) {
@@ -561,7 +577,8 @@ fun EditorScreen(
                     autoDeleteSymbols = app.prefs.autoDeleteSymbols,
                     sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
                     onSelectionChange = { sourceSelection = it },
-                )
+                    )
+                }
             } else {
                 MarkdownEditor(
                     state = editorState,
@@ -578,6 +595,7 @@ fun EditorScreen(
                     autoPair = app.prefs.autoPair,
                     autoDeleteSymbols = app.prefs.autoDeleteSymbols,
                     sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
+                    header = { titleField() },
                 )
             }
         }
@@ -620,24 +638,17 @@ fun EditorScreen(
             }
             Spacer(Modifier.weight(1f))
             RoundButton(
-                onClick = { if (format == "text") undoText() else editorState.undo() },
+                onClick = { if (editing && !locked) { if (format == "text") undoText() else editorState.undo() } },
                 icon = Icons.Outlined.Undo,
                 contentDescription = "撤销",
-                enabled = !locked && (if (format == "text") textUndo.isNotEmpty() else editorState.canUndo()),
+                enabled = editing && !locked && (if (format == "text") textUndo.isNotEmpty() else editorState.canUndo()),
             )
             Spacer(Modifier.width(8.dp))
             RoundButton(
-                onClick = { if (format == "text") redoText() else editorState.redo() },
+                onClick = { if (editing && !locked) { if (format == "text") redoText() else editorState.redo() } },
                 icon = Icons.Outlined.Redo,
                 contentDescription = "重做",
-                enabled = !locked && (if (format == "text") textRedo.isNotEmpty() else editorState.canRedo()),
-            )
-            Spacer(Modifier.width(8.dp))
-            RoundButton(
-                onClick = { editing = !editing },
-                icon = if (editing) Icons.Outlined.Visibility else Icons.Outlined.Edit,
-                contentDescription = if (editing) "预览" else "编辑",
-                enabled = !locked,
+                enabled = editing && !locked && (if (format == "text") textRedo.isNotEmpty() else editorState.canRedo()),
             )
         }
     }
@@ -981,7 +992,8 @@ private fun PlainTextEditor(
         ),
         cursorBrush = SolidColor(colors.accent),
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
+            .heightIn(min = 420.dp)
             .padding(horizontal = horizontalMargin.dp, vertical = 6.dp),
     )
 }
