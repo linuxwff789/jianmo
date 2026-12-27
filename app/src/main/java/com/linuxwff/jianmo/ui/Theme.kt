@@ -101,3 +101,9 @@ fun JianMoTheme(themeMode: String, content: @Composable () -> Unit) {
 val EditorFontFamily = FontFamily(
     Font(R.font.lxgw_wenkai_lite, weight = androidx.compose.ui.text.font.FontWeight.Normal),
 )
+
+fun editorFontFamily(mode: String): FontFamily = when (mode) {
+    "system" -> FontFamily.Default
+    "mono" -> FontFamily.Monospace
+    else -> EditorFontFamily
+}

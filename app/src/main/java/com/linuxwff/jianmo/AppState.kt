@@ -118,8 +118,13 @@ class AppState(context: Context) {
         articles[idx] = articles[idx].copy(updatedAt = System.currentTimeMillis())
         scope.launch {
             withContext(Dispatchers.IO) {
+                val oldBody = repo.readBody(id)
+                val oldCount = oldBody.count { !it.isWhitespace() }
+                val newCount = markdown.count { !it.isWhitespace() }
                 repo.writeBody(id, markdown)
                 repo.appendHistory(id, markdown)
+                val added = newCount - oldCount
+                if (added > 0) repo.addWritingStat(added)
             }
             scheduleLibrarySave()
             scheduleAutoSync()
@@ -226,8 +231,13 @@ class AppState(context: Context) {
         val snapshot = articles.toList()
         scope.launch {
             withContext(Dispatchers.IO) {
+                val oldBody = repo.readBody(id)
+                val oldCount = oldBody.count { !it.isWhitespace() }
+                val newCount = md.count { !it.isWhitespace() }
                 repo.writeBody(id, md)
                 repo.appendHistory(id, md)
+                val added = newCount - oldCount
+                if (added > 0) repo.addWritingStat(added)
                 repo.saveLibrary(snapshot)
             }
         }

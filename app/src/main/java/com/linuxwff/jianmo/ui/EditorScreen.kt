@@ -85,6 +85,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -99,6 +104,7 @@ import com.linuxwff.jianmo.editor.InlineStyle
 import com.linuxwff.jianmo.editor.MarkdownEditorState
 import com.linuxwff.jianmo.editor.MarkdownTools
 import com.linuxwff.jianmo.editor.MdBlock
+import com.linuxwff.jianmo.editor.WritingStats
 import com.linuxwff.jianmo.editor.parseMarkdown
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -134,6 +140,9 @@ fun EditorScreen(
     var findQuery by remember { mutableStateOf("") }
     var replaceQuery by remember { mutableStateOf("") }
     var historyEntries by remember { mutableStateOf<List<HistoryEntry>>(emptyList()) }
+    var showDailyStats by remember { mutableStateOf(false) }
+    var showYearStats by remember { mutableStateOf(false) }
+    var statsData by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var linkUrl by remember { mutableStateOf("") }
     var linkText by remember { mutableStateOf("") }
     var textUndo by remember(articleId) { mutableStateOf(listOf<String>()) }
@@ -262,7 +271,7 @@ fun EditorScreen(
                 },
                 singleLine = true,
                 textStyle = TextStyle(
-                    fontSize = 18.sp,
+                    fontSize = app.prefs.titleFontSize.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.ink,
                     textAlign = TextAlign.Center,
@@ -272,7 +281,7 @@ fun EditorScreen(
                 decorationBox = { inner ->
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         if (title.isEmpty()) {
-                            Text("标题", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.secondary.copy(alpha = 0.55f))
+                            Text("标题", fontSize = app.prefs.titleFontSize.sp, fontWeight = FontWeight.SemiBold, color = colors.secondary.copy(alpha = 0.55f))
                         }
                         inner()
                     }
@@ -338,6 +347,26 @@ fun EditorScreen(
                         onClick = { showMore = false; showClearConfirm = true },
                     )
                     DropdownMenuItem(
+                        text = { Text("每日统计") },
+                        onClick = {
+                            showMore = false
+                            scope.launch {
+                                statsData = withContext(Dispatchers.IO) { app.repo.loadStats() }
+                                showDailyStats = true
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("年度回顾") },
+                        onClick = {
+                            showMore = false
+                            scope.launch {
+                                statsData = withContext(Dispatchers.IO) { app.repo.loadStats() }
+                                showYearStats = true
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text("分享正文") },
                         leadingIcon = { Icon(Icons.Outlined.Share, null) },
                         onClick = { showMore = false; app.shareText(title.ifBlank { "未命名" }, currentPlainText) },
@@ -378,6 +407,10 @@ fun EditorScreen(
                     readOnly = !editing,
                     fontSize = app.prefs.fontSize,
                     colors = colors,
+                    fontFamily = editorFontFamily(app.prefs.fontMode),
+                    lineSpacing = app.prefs.lineSpacing,
+                    horizontalMargin = app.prefs.horizontalMargin,
+                    firstLineIndent = app.prefs.firstLineIndent,
                 )
             } else {
                 MarkdownEditor(
@@ -385,9 +418,13 @@ fun EditorScreen(
                     readOnly = !editing,
                     fontSize = app.prefs.fontSize,
                     colors = colors,
-                    fontFamily = EditorFontFamily,
+                    fontFamily = editorFontFamily(app.prefs.fontMode),
                     resolveImage = { path -> app.repo.resolve(path) },
                     modifier = Modifier.fillMaxSize(),
+                    lineSpacing = app.prefs.lineSpacing,
+                    paragraphSpacing = app.prefs.paragraphSpacing,
+                    horizontalMargin = app.prefs.horizontalMargin,
+                    firstLineIndent = app.prefs.firstLineIndent,
                 )
             }
         }
@@ -611,6 +648,56 @@ fun EditorScreen(
         )
     }
 
+    if (showDailyStats) {
+        val now = System.currentTimeMillis()
+        AlertDialog(
+            onDismissRequest = { showDailyStats = false },
+            containerColor = colors.card,
+            title = { Text("每日统计") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("今日字数：${WritingStats.todayWords(statsData, now)}", fontSize = 14.sp, color = colors.ink)
+                    Text("累计字数：${WritingStats.totalWords(statsData)}", fontSize = 14.sp, color = colors.ink)
+                    Text("写作天数：${WritingStats.activeDays(statsData)} 天", fontSize = 14.sp, color = colors.ink)
+                    Spacer(Modifier.height(4.dp))
+                    Text("近 7 天", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.secondary)
+                    WritingStats.recentDays(statsData, now, 7).reversed().forEach { (date, words) ->
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(date, fontSize = 12.sp, color = colors.secondary, modifier = Modifier.weight(1f))
+                            Text("$words 字", fontSize = 12.sp, color = colors.ink)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDailyStats = false }) { Text("关闭") }
+            },
+        )
+    }
+
+    if (showYearStats) {
+        val now = System.currentTimeMillis()
+        val year = WritingStats.yearOf(now)
+        val yWords = WritingStats.yearWords(statsData, now)
+        val yDays = WritingStats.yearActiveDays(statsData, now)
+        AlertDialog(
+            onDismissRequest = { showYearStats = false },
+            containerColor = colors.card,
+            title = { Text("$year 年度回顾") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("年度累计字数：$yWords 字", fontSize = 14.sp, color = colors.ink)
+                    Text("年度写作天数：$yDays 天", fontSize = 14.sp, color = colors.ink)
+                    Text("日均字数：${if (yDays > 0) yWords / yDays else 0} 字", fontSize = 14.sp, color = colors.ink)
+                    Text("历史累计字数：${WritingStats.totalWords(statsData)} 字", fontSize = 14.sp, color = colors.ink)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showYearStats = false }) { Text("关闭") }
+            },
+        )
+    }
+
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
@@ -639,21 +726,51 @@ private fun PlainTextEditor(
     readOnly: Boolean,
     fontSize: Float,
     colors: AppColors,
+    fontFamily: FontFamily,
+    lineSpacing: Float,
+    horizontalMargin: Float,
+    firstLineIndent: Boolean,
 ) {
+    val indentFirstLineSp = if (firstLineIndent) fontSize * 2f else 0f
+    fun buildPlain(t: String): AnnotatedString {
+        val builder = AnnotatedString.Builder(t)
+        if (indentFirstLineSp > 0f && t.isNotEmpty()) {
+            builder.addParagraphStyle(
+                ParagraphStyle(textIndent = TextIndent(firstLine = indentFirstLineSp.sp)),
+                0,
+                t.length,
+            )
+        }
+        return builder.toAnnotatedString()
+    }
+    var tfv by remember {
+        mutableStateOf(TextFieldValue(buildPlain(text), selection = TextRange(text.length)))
+    }
+    LaunchedEffect(text, indentFirstLineSp) {
+        val ann = buildPlain(text)
+        if (tfv.text != text || tfv.annotatedString != ann) {
+            val s = tfv.selection.start.coerceIn(0, text.length)
+            val e = tfv.selection.end.coerceIn(0, text.length)
+            tfv = tfv.copy(annotatedString = ann, selection = TextRange(s, e))
+        }
+    }
     BasicTextField(
-        value = text,
-        onValueChange = onTextChange,
+        value = tfv,
+        onValueChange = { nv ->
+            onTextChange(nv.text)
+            tfv = nv.copy(annotatedString = buildPlain(nv.text))
+        },
         readOnly = readOnly,
         textStyle = TextStyle(
             fontSize = fontSize.sp,
-            lineHeight = (fontSize * 1.7f).sp,
+            lineHeight = (fontSize * lineSpacing).sp,
             color = colors.ink,
-            fontFamily = EditorFontFamily,
+            fontFamily = fontFamily,
         ),
         cursorBrush = SolidColor(colors.accent),
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 18.dp, vertical = 6.dp),
+            .padding(horizontal = horizontalMargin.dp, vertical = 6.dp),
     )
 }
 

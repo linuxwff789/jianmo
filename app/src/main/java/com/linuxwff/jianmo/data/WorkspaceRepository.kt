@@ -5,6 +5,7 @@ import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import com.linuxwff.jianmo.editor.WritingStats
 import java.io.FileOutputStream
 import java.util.UUID
 
@@ -16,6 +17,7 @@ class WorkspaceRepository(context: Context) {
     private val articlesDir: File = File(baseDir, "articles").also { it.mkdirs() }
     private val imagesDir: File = File(baseDir, "images").also { it.mkdirs() }
     private val historyDir: File = File(baseDir, "history").also { it.mkdirs() }
+    private val statsFile: File = File(baseDir, "stats.json")
     private val libraryFile: File = File(baseDir, "library.json")
     private val syncBaseFile: File = File(baseDir, ".sync.json")
 
@@ -144,6 +146,35 @@ class WorkspaceRepository(context: Context) {
     fun deleteHistory(id: String) {
         try {
             File(historyDir, id).deleteRecursively()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun loadStats(): Map<String, Int> {
+        val map = mutableMapOf<String, Int>()
+        try {
+            if (!statsFile.exists()) return map
+            val root = JSONObject(statsFile.readText(Charsets.UTF_8))
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = root.optInt(k, 0)
+                if (v > 0) map[k] = v
+            }
+        } catch (_: Throwable) {
+        }
+        return map
+    }
+
+    fun addWritingStat(delta: Int, timestamp: Long = System.currentTimeMillis()) {
+        if (delta <= 0) return
+        try {
+            val map = loadStats().toMutableMap()
+            val key = WritingStats.dateKey(timestamp)
+            map[key] = (map[key] ?: 0) + delta
+            val root = JSONObject()
+            for ((k, v) in map) root.put(k, v)
+            atomicWriteText(statsFile, root.toString(2))
         } catch (_: Throwable) {
         }
     }

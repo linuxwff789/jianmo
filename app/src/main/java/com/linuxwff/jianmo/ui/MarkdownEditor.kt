@@ -60,7 +60,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -82,8 +84,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private fun buildAnnotated(text: String, marks: List<Mark>, colors: AppColors): AnnotatedString {
+private fun buildAnnotated(text: String, marks: List<Mark>, colors: AppColors, indentFirstLineSp: Float = 0f): AnnotatedString {
     val builder = AnnotatedString.Builder(text)
+    if (indentFirstLineSp > 0f && text.isNotEmpty()) {
+        builder.addParagraphStyle(
+            ParagraphStyle(textIndent = TextIndent(firstLine = indentFirstLineSp.sp)),
+            0,
+            text.length,
+        )
+    }
     val n = text.length
     for (m in marks) {
         val s = m.start.coerceIn(0, n)
@@ -133,10 +142,14 @@ fun MarkdownEditor(
     fontFamily: FontFamily,
     resolveImage: (String) -> File,
     modifier: Modifier = Modifier,
+    lineSpacing: Float = 1.7f,
+    paragraphSpacing: Float = 8f,
+    horizontalMargin: Float = 18f,
+    firstLineIndent: Boolean = false,
 ) {
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = horizontalMargin.dp, vertical = 6.dp),
     ) {
         itemsIndexed(state.blocks, key = { _, b -> b.id }) { index, block ->
             val prev = if (index > 0) state.blocks.getOrNull(index - 1) else null
@@ -147,7 +160,7 @@ fun MarkdownEditor(
                 index == 0 -> 0.dp
                 block.kind == BlockKind.DIVIDER && prev?.kind == BlockKind.DIVIDER -> 4.dp
                 quoteTop -> 0.dp
-                else -> 8.dp
+                else -> paragraphSpacing.dp
             }
             Box(modifier = Modifier.fillMaxWidth().padding(top = topPadding)) {
                 BlockView(
@@ -161,6 +174,8 @@ fun MarkdownEditor(
                     resolveImage = resolveImage,
                     quoteContinuousTop = quoteTop,
                     quoteContinuousBottom = quoteBottom,
+                    lineSpacing = lineSpacing,
+                    firstLineIndent = firstLineIndent,
                 )
             }
         }
@@ -187,6 +202,8 @@ private fun BlockView(
     resolveImage: (String) -> File,
     quoteContinuousTop: Boolean = false,
     quoteContinuousBottom: Boolean = false,
+    lineSpacing: Float = 1.7f,
+    firstLineIndent: Boolean = false,
 ) {
     val focusRequester = remember(block.id) { FocusRequester() }
     LaunchedEffect(state.requestFocusId) {
@@ -204,7 +221,7 @@ private fun BlockView(
         BlockKind.TABLE -> TableBlock(state, block, readOnly, fontSize, colors)
         BlockKind.CODE -> CodeBlock(state, block, readOnly, fontSize, colors)
         BlockKind.FORMULA -> FormulaBlock(state, block, readOnly, fontSize, colors)
-        else -> TextBlock(state, index, block, readOnly, fontSize, colors, fontFamily, focusRequester, quoteContinuousTop, quoteContinuousBottom)
+        else -> TextBlock(state, index, block, readOnly, fontSize, colors, fontFamily, focusRequester, quoteContinuousTop, quoteContinuousBottom, lineSpacing, firstLineIndent)
     }
 }
 
@@ -220,6 +237,8 @@ private fun TextBlock(
     focusRequester: FocusRequester,
     quoteContinuousTop: Boolean = false,
     quoteContinuousBottom: Boolean = false,
+    lineSpacing: Float = 1.7f,
+    firstLineIndent: Boolean = false,
 ) {
     val style = when (block.kind) {
         BlockKind.HEADING -> {
@@ -228,7 +247,7 @@ private fun TextBlock(
             }
             TextStyle(
                 fontSize = (fontSize * scale).sp,
-                lineHeight = (fontSize * scale * 1.45f).sp,
+                lineHeight = (fontSize * scale * lineSpacing * 0.85f).sp,
                 fontWeight = FontWeight.Bold,
                 color = colors.ink,
                 fontFamily = fontFamily,
@@ -236,13 +255,13 @@ private fun TextBlock(
         }
         BlockKind.QUOTE -> TextStyle(
             fontSize = fontSize.sp,
-            lineHeight = (fontSize * 1.65f).sp,
+            lineHeight = (fontSize * lineSpacing).sp,
             color = colors.ink,
             fontFamily = fontFamily,
         )
         else -> TextStyle(
             fontSize = fontSize.sp,
-            lineHeight = (fontSize * 1.7f).sp,
+            lineHeight = (fontSize * lineSpacing).sp,
             color = colors.ink,
             fontFamily = fontFamily,
         )
@@ -306,6 +325,7 @@ private fun TextBlock(
             textStyle = style,
             colors = colors,
             focusRequester = focusRequester,
+            indentFirstLineSp = if (firstLineIndent && block.kind == BlockKind.PARAGRAPH) fontSize * 2f else 0f,
             modifier = Modifier.weight(1f).then(
                 if (isQuote) Modifier.padding(
                     end = 10.dp,
@@ -339,14 +359,15 @@ private fun InlineField(
     textStyle: TextStyle,
     colors: AppColors,
     focusRequester: FocusRequester,
+    indentFirstLineSp: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
-    val initial = remember(block.id) { buildAnnotated(block.text, block.marks, colors) }
+    val initial = remember(block.id) { buildAnnotated(block.text, block.marks, colors, indentFirstLineSp) }
     var tfv by remember(block.id) { mutableStateOf(TextFieldValue(initial, selection = TextRange.Zero)) }
     val bring = remember { BringIntoViewRequester() }
 
-    LaunchedEffect(block.text, block.marks) {
-        val ann = buildAnnotated(block.text, block.marks, colors)
+    LaunchedEffect(block.text, block.marks, indentFirstLineSp) {
+        val ann = buildAnnotated(block.text, block.marks, colors, indentFirstLineSp)
         if (tfv.text != block.text || tfv.annotatedString != ann) {
             val s = tfv.selection.start.coerceIn(0, block.text.length)
             val e = tfv.selection.end.coerceIn(0, block.text.length)
@@ -393,13 +414,13 @@ private fun InlineField(
                 val updated = block.copy(text = leftText, marks = leftMarks)
                 val after = MdBlock(kind = continuation, text = rightText, marks = rightMarks, indent = block.indent)
                 state.replaceAndInsertAfter(block.id, updated, after)
-                tfv = TextFieldValue(buildAnnotated(leftText, leftMarks, colors), selection = TextRange(leftText.length))
+                tfv = TextFieldValue(buildAnnotated(leftText, leftMarks, colors, indentFirstLineSp), selection = TextRange(leftText.length))
                 return@BasicTextField
             }
             val updated = block.copy(text = newText, marks = newMarks)
             state.updateBlock(updated)
             state.selection = nv.selection
-            tfv = nv.copy(annotatedString = buildAnnotated(newText, newMarks, colors))
+            tfv = nv.copy(annotatedString = buildAnnotated(newText, newMarks, colors, indentFirstLineSp))
         },
         readOnly = readOnly,
         textStyle = textStyle,

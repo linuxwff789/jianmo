@@ -26,6 +26,54 @@ class AppPreferences(context: Context) {
             prefs.edit().putFloat(KEY_FONT_SIZE, v).apply()
         }
 
+    private var _lineSpacing by mutableFloatStateOf(prefs.getFloat(KEY_LINE_SPACING, 1.7f))
+    var lineSpacing: Float
+        get() = _lineSpacing
+        set(v) {
+            _lineSpacing = v
+            prefs.edit().putFloat(KEY_LINE_SPACING, v).apply()
+        }
+
+    private var _paragraphSpacing by mutableFloatStateOf(prefs.getFloat(KEY_PARAGRAPH_SPACING, 8f))
+    var paragraphSpacing: Float
+        get() = _paragraphSpacing
+        set(v) {
+            _paragraphSpacing = v
+            prefs.edit().putFloat(KEY_PARAGRAPH_SPACING, v).apply()
+        }
+
+    private var _horizontalMargin by mutableFloatStateOf(prefs.getFloat(KEY_HORIZONTAL_MARGIN, 18f))
+    var horizontalMargin: Float
+        get() = _horizontalMargin
+        set(v) {
+            _horizontalMargin = v
+            prefs.edit().putFloat(KEY_HORIZONTAL_MARGIN, v).apply()
+        }
+
+    private var _titleFontSize by mutableFloatStateOf(prefs.getFloat(KEY_TITLE_FONT_SIZE, 18f))
+    var titleFontSize: Float
+        get() = _titleFontSize
+        set(v) {
+            _titleFontSize = v
+            prefs.edit().putFloat(KEY_TITLE_FONT_SIZE, v).apply()
+        }
+
+    private var _firstLineIndent by mutableStateOf(prefs.getBoolean(KEY_FIRST_LINE_INDENT, false))
+    var firstLineIndent: Boolean
+        get() = _firstLineIndent
+        set(v) {
+            _firstLineIndent = v
+            prefs.edit().putBoolean(KEY_FIRST_LINE_INDENT, v).apply()
+        }
+
+    private var _fontMode by mutableStateOf(prefs.getString(KEY_FONT_MODE, "wenkai") ?: "wenkai")
+    var fontMode: String
+        get() = _fontMode
+        set(v) {
+            _fontMode = v
+            prefs.edit().putString(KEY_FONT_MODE, v).apply()
+        }
+
     private var _copyAddBlankLine by mutableStateOf(prefs.getBoolean(KEY_COPY_BLANK, false))
     var copyAddBlankLine: Boolean
         get() = _copyAddBlankLine
@@ -97,6 +145,12 @@ class AppPreferences(context: Context) {
         private const val KEY_THEME = "theme_mode"
         private const val KEY_FONT_SIZE = "font_size"
         private const val KEY_COPY_BLANK = "copy_add_blank_line"
+        private const val KEY_LINE_SPACING = "line_spacing"
+        private const val KEY_PARAGRAPH_SPACING = "paragraph_spacing"
+        private const val KEY_HORIZONTAL_MARGIN = "horizontal_margin"
+        private const val KEY_TITLE_FONT_SIZE = "title_font_size"
+        private const val KEY_FIRST_LINE_INDENT = "first_line_indent"
+        private const val KEY_FONT_MODE = "font_mode"
         private const val KEY_AUTO_SYNC = "auto_sync"
         private const val KEY_WEBDAV_URL = "webdav_url"
         private const val KEY_WEBDAV_USER = "webdav_user"

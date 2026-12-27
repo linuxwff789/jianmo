@@ -57,7 +57,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.3.2.0",
+                    title = "简墨 v0.3.2.1",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -116,7 +116,7 @@ fun SettingsScreen(app: AppState) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "编辑字号",
+                            text = "正文字号",
                             fontSize = 16.sp,
                             color = colors.ink,
                             modifier = Modifier.weight(1f),
@@ -138,6 +138,62 @@ fun SettingsScreen(app: AppState) {
                             inactiveTrackColor = colors.border,
                         ),
                     )
+                }
+            }
+
+            SectionLabel("排版")
+            GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                SettingSlider(
+                    title = "标题字号",
+                    valueLabel = "${app.prefs.titleFontSize.toInt()} sp",
+                    value = app.prefs.titleFontSize,
+                    range = 14f..28f,
+                    steps = 13,
+                    onChange = { app.prefs.titleFontSize = it },
+                )
+                CardDivider()
+                SettingSlider(
+                    title = "行间距",
+                    valueLabel = "%.1f".format(app.prefs.lineSpacing),
+                    value = app.prefs.lineSpacing,
+                    range = 1.2f..2.2f,
+                    steps = 9,
+                    onChange = { app.prefs.lineSpacing = it },
+                )
+                CardDivider()
+                SettingSlider(
+                    title = "段间距",
+                    valueLabel = "${app.prefs.paragraphSpacing.toInt()} dp",
+                    value = app.prefs.paragraphSpacing,
+                    range = 0f..24f,
+                    steps = 11,
+                    onChange = { app.prefs.paragraphSpacing = it },
+                )
+                CardDivider()
+                SettingSlider(
+                    title = "左右边距",
+                    valueLabel = "${app.prefs.horizontalMargin.toInt()} dp",
+                    value = app.prefs.horizontalMargin,
+                    range = 8f..40f,
+                    steps = 15,
+                    onChange = { app.prefs.horizontalMargin = it },
+                )
+                CardDivider()
+                SettingSwitchRow(
+                    title = "段首缩进",
+                    subtitle = "正文段落首行缩进两个字符",
+                    checked = app.prefs.firstLineIndent,
+                    onCheckedChange = { app.prefs.firstLineIndent = it },
+                )
+                CardDivider()
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(text = "字体", fontSize = 16.sp, color = colors.ink)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TagButton(label = "霞鹜文楷", selected = app.prefs.fontMode == "wenkai", onClick = { app.prefs.fontMode = "wenkai" })
+                        TagButton(label = "系统", selected = app.prefs.fontMode == "system", onClick = { app.prefs.fontMode = "system" })
+                        TagButton(label = "等宽", selected = app.prefs.fontMode == "mono", onClick = { app.prefs.fontMode = "mono" })
+                    }
                 }
             }
 
@@ -163,7 +219,7 @@ fun SettingsScreen(app: AppState) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.3.2.0 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
+                    subtitle = "0.3.2.1 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }
@@ -175,4 +231,36 @@ private fun cloudSubtitle(app: AppState): String {
     if (app.prefs.webdavUrl.isBlank()) return "未配置"
     val status = app.prefs.lastSyncStatus
     return if (status.isBlank()) app.prefs.webdavUrl else status
+}
+
+@Composable
+private fun SettingSlider(
+    title: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onChange: (Float) -> Unit,
+) {
+    val colors = LocalAppColors.current
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = title, fontSize = 16.sp, color = colors.ink, modifier = Modifier.weight(1f))
+            Text(text = valueLabel, fontSize = 13.sp, color = colors.secondary)
+        }
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            steps = steps,
+            colors = SliderDefaults.colors(
+                thumbColor = colors.accent,
+                activeTrackColor = colors.accent,
+                inactiveTrackColor = colors.border,
+            ),
+        )
+    }
 }
