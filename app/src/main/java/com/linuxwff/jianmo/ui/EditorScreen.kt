@@ -68,6 +68,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -351,7 +352,8 @@ fun EditorScreen(
     val canEdit = editing && !locked
     val currentPlainText = if (format == "text") textBody else editorState.plainText()
     val wordCount = MarkdownTools.countWords(currentPlainText, app.prefs.wordCountMode)
-    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val density = LocalDensity.current
+    val imeVisible by remember { derivedStateOf { WindowInsets.ime.getBottom(density) > 0 } }
     LaunchedEffect(imeVisible) {
         if (imeVisible) topBarHidden = false
     }
