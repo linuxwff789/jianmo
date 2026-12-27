@@ -59,4 +59,3 @@ class ArticleGroupingTest {
         assertEquals(listOf("b", "a", "c"), ArticleGrouping.sort(list, "manual").map { it.id })
     }
 }
-}
