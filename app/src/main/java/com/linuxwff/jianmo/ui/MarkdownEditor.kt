@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -171,6 +173,7 @@ fun MarkdownEditor(
     imageCornerRadius: Int = 12,
     header: (@Composable () -> Unit)? = null,
     onScrollPosition: (Int) -> Unit = {},
+    onRequestEdit: ((String, Int) -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     val latestOnScroll = rememberUpdatedState(onScrollPosition)
@@ -216,6 +219,7 @@ fun MarkdownEditor(
                     autoDeleteSymbols = autoDeleteSymbols,
                     sensitiveWords = sensitiveWords,
                     imageCornerRadius = imageCornerRadius,
+                    onRequestEdit = onRequestEdit,
                 )
             }
         }
@@ -248,6 +252,7 @@ private fun BlockView(
     autoDeleteSymbols: Boolean = false,
     sensitiveWords: List<String> = emptyList(),
     imageCornerRadius: Int = 12,
+    onRequestEdit: ((String, Int) -> Unit)? = null,
 ) {
     val focusRequester = remember(block.id) { FocusRequester() }
     LaunchedEffect(state.requestFocusId) {
@@ -265,7 +270,7 @@ private fun BlockView(
         BlockKind.TABLE -> TableBlock(state, block, readOnly, fontSize, colors)
         BlockKind.CODE -> CodeBlock(state, block, readOnly, fontSize, colors)
         BlockKind.FORMULA -> FormulaBlock(state, block, readOnly, fontSize, colors)
-        else -> TextBlock(state, index, block, readOnly, fontSize, colors, fontFamily, focusRequester, quoteContinuousTop, quoteContinuousBottom, lineSpacing, firstLineIndent, autoPair, autoDeleteSymbols, sensitiveWords)
+        else -> TextBlock(state, index, block, readOnly, fontSize, colors, fontFamily, focusRequester, quoteContinuousTop, quoteContinuousBottom, lineSpacing, firstLineIndent, autoPair, autoDeleteSymbols, sensitiveWords, if (onRequestEdit != null) { off -> onRequestEdit(block.id, off) } else null)
     }
 }
 
@@ -286,6 +291,7 @@ private fun TextBlock(
     autoPair: Boolean = false,
     autoDeleteSymbols: Boolean = false,
     sensitiveWords: List<String> = emptyList(),
+    onRequestEdit: ((Int) -> Unit)? = null,
 ) {
     val style = when (block.kind) {
         BlockKind.HEADING -> {
@@ -376,6 +382,7 @@ private fun TextBlock(
             autoPair = autoPair,
             autoDeleteSymbols = autoDeleteSymbols,
             sensitiveWords = sensitiveWords,
+            onRequestEdit = onRequestEdit,
             modifier = Modifier.weight(1f).then(
                 if (isQuote) Modifier.padding(
                     end = 10.dp,
@@ -413,11 +420,22 @@ private fun InlineField(
     autoPair: Boolean = false,
     autoDeleteSymbols: Boolean = false,
     sensitiveWords: List<String> = emptyList(),
+    onRequestEdit: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val initial = remember(block.id) { buildAnnotated(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords) }
     var tfv by remember(block.id) { mutableStateOf(TextFieldValue(initial, selection = TextRange.Zero)) }
     val bring = remember { BringIntoViewRequester() }
+    LaunchedEffect(readOnly, state.activeId) {
+        if (!readOnly && state.activeId == block.id) {
+            val sel = state.selection
+            val s0 = sel.min.coerceIn(0, block.text.length)
+            val e0 = sel.max.coerceIn(0, block.text.length)
+            if (tfv.selection != TextRange(s0, e0)) {
+                tfv = tfv.copy(selection = TextRange(s0, e0))
+            }
+        }
+    }
 
     LaunchedEffect(block.text, block.marks, indentFirstLineSp, sensitiveWords) {
         val ann = buildAnnotated(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords)
@@ -426,6 +444,24 @@ private fun InlineField(
             val e = tfv.selection.end.coerceIn(0, block.text.length)
             tfv = tfv.copy(annotatedString = ann, selection = TextRange(s, e))
         }
+    }
+
+    if (readOnly && onRequestEdit != null) {
+        var previewLayout by remember(block.id) { mutableStateOf<TextLayoutResult?>(null) }
+        val ann = buildAnnotated(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords)
+        Text(
+            text = ann,
+            style = textStyle,
+            onTextLayout = { previewLayout = it },
+            modifier = modifier.pointerInput(block.id, block.text) {
+                detectTapGestures { pos ->
+                    previewLayout?.let { layout ->
+                        onRequestEdit(layout.getOffsetForPosition(pos))
+                    }
+                }
+            },
+        )
+        return
     }
 
     BasicTextField(

@@ -162,6 +162,7 @@ fun EditorScreen(
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var pendingEditFocus by remember(articleId) { mutableStateOf(false) }
     var editSession by remember(articleId) { mutableStateOf(0) }
+    var pendingMdFocusBlock by remember(articleId) { mutableStateOf<String?>(null) }
     var showMore by remember { mutableStateOf(false) }
     var showImages by remember { mutableStateOf(false) }
     var imageFiles by remember { mutableStateOf<List<File>>(emptyList()) }
@@ -390,6 +391,12 @@ fun EditorScreen(
                 try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
             }
             pendingEditFocus = false
+        }
+        val mdBlock = pendingMdFocusBlock
+        if (editing && mdBlock != null) {
+            repeat(2) { withFrameNanos { } }
+            pendingMdFocusBlock = null
+            editorState.requestFocusId = mdBlock
         }
     }
     val canEdit = editing && !locked
@@ -709,6 +716,17 @@ fun EditorScreen(
                     sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
                     imageCornerRadius = app.prefs.imageCornerRadius,
                     header = { titleField() },
+                    onRequestEdit = if (!editing && !locked) {
+                        { blockId, offset ->
+                            val b = editorState.blocks.firstOrNull { it.id == blockId }
+                            if (b != null) {
+                                editorState.activeId = blockId
+                                editorState.selection = TextRange(offset.coerceIn(0, b.text.length))
+                                pendingMdFocusBlock = blockId
+                                editing = true
+                            }
+                        }
+                    } else null,
                     onScrollPosition = { pos ->
                         if (!app.prefs.hideTopBarOnScroll || imeVisible || showMore) {
                             topBarHidden = false
