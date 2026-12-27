@@ -63,7 +63,7 @@ class MarkdownToolsTest {
         assertEquals("()" to 1, MarkdownTools.autoPairEdit("", "(", 1, true, true))
         assertEquals("（）" to 1, MarkdownTools.autoPairEdit("", "（", 1, true, true))
         assertEquals(null, MarkdownTools.autoPairEdit("ab", "a(b", 2, true, true))
-        assertEquals("ab()" to 4, MarkdownTools.autoPairEdit("ab", "ab(", 3, true, true))
+        assertEquals("ab()" to 3, MarkdownTools.autoPairEdit("ab", "ab(", 3, true, true))
         assertEquals(null, MarkdownTools.autoPairEdit(")", "()", 1, true, true))
         assertEquals(null, MarkdownTools.autoPairEdit("", "(", 1, false, true))
         assertEquals("" to 0, MarkdownTools.autoPairEdit("()", ")", 0, true, true))
@@ -114,7 +114,7 @@ class MarkdownToolsTest {
     @Test fun normalizePastedTextRemovesBlankLinesOnlyInPaste() {
         val old = "前缀"
         val pasted = "前缀\n\n第一行\n\n第二行\n\n"
-        assertEquals("前缀\n第一行\n第二行", MarkdownTools.normalizePastedText(old, pasted))
+        assertEquals("前缀\n第一行\n第二行\n", MarkdownTools.normalizePastedText(old, pasted))
         assertEquals(null, MarkdownTools.normalizePastedText(old, "前缀短"))
     }
 

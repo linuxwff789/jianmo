@@ -193,7 +193,7 @@ object MarkdownTools {
         ) s++
         val inserted = newText.substring(p, newText.length - s)
         if (!inserted.contains("\n")) return null
-        val fixed = inserted.lines().filter { it.isNotBlank() }.joinToString("\n")
+        val fixed = inserted.replace(Regex("\\n[ \\t]*\\n+"), "\n")
         if (fixed == inserted) return null
         return newText.substring(0, p) + fixed + newText.substring(newText.length - s)
     }
