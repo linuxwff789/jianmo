@@ -502,13 +502,6 @@ fun EditorScreen(
                 }
                 DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }, containerColor = colors.card) {
                     DropdownMenuItem(
-                        text = {
-                            Text(if (app.prefs.copyAddBlankLine) "复制正文内容（段落间加空行）" else "复制正文内容（不加空行）")
-                        },
-                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
-                        onClick = { showMore = false; app.copyBodyText(currentPlainText) },
-                    )
-                    DropdownMenuItem(
                         text = { Text("导出 PDF") },
                         onClick = {
                             showMore = false
@@ -542,15 +535,6 @@ fun EditorScreen(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(if (app.secondEditorMode) "第一编辑器" else "第二编辑器") },
-                        leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                        onClick = {
-                            showMore = false
-                            app.secondEditorMode = !app.secondEditorMode
-                            if (app.secondEditorMode) showSecondHint = true
-                        },
-                    )
-                    DropdownMenuItem(
                         text = { Text("历史记录") },
                         leadingIcon = { Icon(Icons.Outlined.History, null) },
                         onClick = {
@@ -574,11 +558,6 @@ fun EditorScreen(
                                 showDailyStats = true
                             }
                         },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("分享正文") },
-                        leadingIcon = { Icon(Icons.Outlined.Share, null) },
-                        onClick = { showMore = false; app.shareText(title.ifBlank { "未命名" }, currentPlainText) },
                     )
                     DropdownMenuItem(
                         text = { Text(if (locked) "解锁当前文章" else "锁定当前文章") },
