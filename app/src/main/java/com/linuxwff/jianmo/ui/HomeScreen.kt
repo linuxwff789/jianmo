@@ -114,19 +114,12 @@ fun HomeScreen(app: AppState) {
 
                 else -> {
                     val article = app.currentArticle!!
-                    val second = app.secondArticleId
-                    val dualValid = app.dualPane && second != null && second != article.id &&
-                        app.articles.any { it.id == second && !it.deleted }
-                    key(article.id, app.syncEpoch, app.dualPane, second) {
-                        if (dualValid) {
-                            DualEditorScreen(app, article.id, second!!)
-                        } else {
-                            EditorScreen(
-                                app = app,
-                                articleId = article.id,
-                                onOpenDrawer = { scope.launch { drawerState.open() } },
-                            )
-                        }
+                    key(article.id, app.secondEditorMode, app.syncEpoch) {
+                        EditorScreen(
+                            app = app,
+                            articleId = article.id,
+                            onOpenDrawer = { scope.launch { drawerState.open() } },
+                        )
                     }
                 }
             }
@@ -415,7 +408,7 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                             compact = app.prefs.compactList,
                             reorderMode = reorderMode,
                             showCreatedTime = app.prefs.listTimeType == "created",
-                            selected = app.currentId == article.id,
+                            selected = app.activeArticleId == article.id,
                             onClick = {
                                 app.selectArticle(article.id)
                                 onClose()

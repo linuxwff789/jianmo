@@ -31,6 +31,18 @@ import java.util.UUID
 
 enum class AppScreen { Home, Settings, Sync, TimeMachine }
 
+data class EditorPosition(
+    val articleId: String = "",
+    val textScroll: Int = 0,
+    val textCursor: Int = 0,
+    val mdIndex: Int = 0,
+    val mdOffset: Int = 0,
+    val mdActiveIndex: Int = -1,
+    val mdSelStart: Int = 0,
+    val mdSelEnd: Int = 0,
+    val editing: Boolean = true,
+)
+
 class AppState(context: Context) {
     val appContext: Context = context.applicationContext
     val repo = WorkspaceRepository(appContext)
@@ -50,6 +62,35 @@ class AppState(context: Context) {
     var dualPane by mutableStateOf(false)
     var imeVisible by mutableStateOf(false)
     var secondEditorMode by mutableStateOf(false)
+    var secondHintPending by mutableStateOf(false)
+    val editorPositions = mutableMapOf<Boolean, EditorPosition>()
+
+    val activeArticleId: String?
+        get() = if (secondEditorMode) (secondArticleId ?: currentId) else currentId
+
+    fun editorPosition(second: Boolean, articleId: String): EditorPosition =
+        editorPositions[second]?.takeIf { it.articleId == articleId } ?: EditorPosition(articleId = articleId)
+
+    fun saveEditorPosition(second: Boolean, pos: EditorPosition) {
+        editorPositions[second] = pos
+    }
+
+    fun toggleSecondEditor() {
+        if (secondEditorMode) {
+            secondEditorMode = false
+            return
+        }
+        val cur = currentId
+        var candidate = secondArticleId?.takeIf { id ->
+            id != cur && articles.any { it.id == id && !it.deleted }
+        }
+        if (candidate == null) {
+            candidate = visibleArticles.firstOrNull { it.id != cur }?.id ?: cur
+        }
+        secondArticleId = candidate
+        secondHintPending = true
+        secondEditorMode = true
+    }
     var appLocked by mutableStateOf(prefs.appLock)
     private var backgroundAt: Long = 0L
     var secondArticleId by mutableStateOf<String?>(null)
@@ -61,7 +102,7 @@ class AppState(context: Context) {
         get() = articles.filter { !it.deleted }.sortedByDescending { it.updatedAt }
 
     val currentArticle: ArticleMeta?
-        get() = currentId?.let { id -> articles.firstOrNull { it.id == id && !it.deleted } }
+        get() = activeArticleId?.let { id -> articles.firstOrNull { it.id == id && !it.deleted } }
 
     init {
         scope.launch { initialLoad() }
@@ -103,8 +144,13 @@ class AppState(context: Context) {
     }
 
     fun selectArticle(id: String) {
-        if (currentId == id) return
-        currentId = id
+        if (secondEditorMode) {
+            if (secondArticleId == id) return
+            secondArticleId = id
+        } else {
+            if (currentId == id) return
+            currentId = id
+        }
     }
 
     fun createArticle() {
@@ -122,7 +168,9 @@ class AppState(context: Context) {
                 repo.saveLibrary(articles.toList())
             }
         }
-        if (select) currentId = id
+        if (select) {
+            if (secondEditorMode) secondArticleId = id else currentId = id
+        }
     }
 
     fun updateTitle(id: String, title: String) {

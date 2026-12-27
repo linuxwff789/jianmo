@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -147,19 +148,53 @@ fun EditorScreen(
     EditorWindowChrome(app.prefs.hideStatusBar)
     val initialMeta = remember(articleId) { app.articles.firstOrNull { it.id == articleId } }
     val initialBody = remember(articleId) { app.repo.readBody(articleId) }
+    val slotSecond = app.secondEditorMode
+    val savedPos = remember(articleId, slotSecond) { app.editorPosition(slotSecond, articleId) }
     var format by remember(articleId) { mutableStateOf(if (initialMeta?.format == "markdown") "markdown" else "text") }
     var textBody by remember(articleId) { mutableStateOf(initialBody) }
     var mdKey by remember(articleId) { mutableIntStateOf(0) }
-    val editorState = remember(articleId, mdKey) {
-        MarkdownEditorState(parseMarkdown(textBody)).also { it.activeId = it.blocks.firstOrNull()?.id }
+    val editorState = remember(articleId, mdKey, slotSecond) {
+        val st = MarkdownEditorState(parseMarkdown(textBody))
+        val idx = savedPos.mdActiveIndex.takeIf { it in st.blocks.indices } ?: 0
+        st.activeId = st.blocks.getOrNull(idx)?.id ?: st.blocks.firstOrNull()?.id
+        val b = st.activeId?.let { id -> st.blocks.firstOrNull { it.id == id } }
+        if (b != null) {
+            val selStart = minOf(savedPos.mdSelStart, savedPos.mdSelEnd).coerceIn(0, b.text.length)
+            val selEnd = maxOf(savedPos.mdSelStart, savedPos.mdSelEnd).coerceIn(0, b.text.length)
+            st.selection = TextRange(selStart, selEnd)
+        }
+        st
     }
     val scope = rememberCoroutineScope()
 
     var title by remember(articleId) { mutableStateOf(initialMeta?.title ?: "") }
-    var editing by remember(articleId) { mutableStateOf(true) }
+    var editing by remember(articleId, slotSecond) { mutableStateOf(savedPos.editing) }
     var locked by remember(articleId) { mutableStateOf(initialMeta?.locked == true) }
-    var sourceSelection by remember(articleId) { mutableStateOf(TextRange(initialBody.length)) }
+    var sourceSelection by remember(articleId, slotSecond) {
+        mutableStateOf(TextRange(savedPos.textCursor.coerceIn(0, initialBody.length)))
+    }
+    val textScroll = rememberScrollState(savedPos.textScroll)
+    val mdListState = rememberLazyListState(savedPos.mdIndex, savedPos.mdOffset)
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    DisposableEffect(articleId, slotSecond) {
+        onDispose {
+            val mdIdx = editorState.blocks.indexOfFirst { it.id == editorState.activeId }
+            app.saveEditorPosition(
+                slotSecond,
+                EditorPosition(
+                    articleId = articleId,
+                    textScroll = textScroll.value,
+                    textCursor = sourceSelection.min,
+                    mdIndex = mdListState.firstVisibleItemIndex,
+                    mdOffset = mdListState.firstVisibleItemScrollOffset,
+                    mdActiveIndex = mdIdx,
+                    mdSelStart = editorState.selection.min,
+                    mdSelEnd = editorState.selection.max,
+                    editing = editing,
+                ),
+            )
+        }
+    }
     var pendingEditFocus by remember(articleId) { mutableStateOf(false) }
     var editSession by remember(articleId) { mutableStateOf(0) }
     var pendingMdFocusBlock by remember(articleId) { mutableStateOf<String?>(null) }
@@ -171,6 +206,12 @@ fun EditorScreen(
     val bodyFocusRequester = remember(articleId) { FocusRequester() }
     var showSecondPicker by remember { mutableStateOf(false) }
     var showSecondHint by remember { mutableStateOf(false) }
+    LaunchedEffect(app.secondEditorMode) {
+        if (app.secondEditorMode && app.secondHintPending) {
+            app.secondHintPending = false
+            showSecondHint = true
+        }
+    }
     var showCursorPad by remember { mutableStateOf(false) }
     var cursorMoveMode by remember(articleId) { mutableStateOf(false) }
     var showDualNeedsGlass by remember { mutableStateOf(false) }
@@ -456,8 +497,7 @@ fun EditorScreen(
                     onDragStart = { total = 0f },
                     onDragEnd = {
                         if (kotlin.math.abs(total) > 140f) {
-                            app.secondEditorMode = !app.secondEditorMode
-                            if (app.secondEditorMode) showSecondHint = true
+                            app.toggleSecondEditor()
                         }
                     },
                     onHorizontalDrag = { _, dragAmount -> total += dragAmount },
@@ -557,6 +597,14 @@ fun EditorScreen(
                         },
                     )
                     DropdownMenuItem(
+                        text = { Text(if (app.secondEditorMode) "第一编辑器" else "第二编辑器") },
+                        leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                        onClick = {
+                            showMore = false
+                            app.toggleSecondEditor()
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text("历史记录") },
                         leadingIcon = { Icon(Icons.Outlined.History, null) },
                         onClick = {
@@ -639,7 +687,6 @@ fun EditorScreen(
             LabelPill(text = wordCount.toString())
         }
 
-        val textScroll = rememberScrollState()
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (format == "text") {
                 LaunchedEffect(textScroll.value, app.prefs.hideTopBarOnScroll, imeVisible, showMore) {
@@ -716,6 +763,7 @@ fun EditorScreen(
                     sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
                     imageCornerRadius = app.prefs.imageCornerRadius,
                     header = { titleField() },
+                    listState = mdListState,
                     onRequestEdit = if (!editing && !locked) {
                         { blockId, offset ->
                             val b = editorState.blocks.firstOrNull { it.id == blockId }

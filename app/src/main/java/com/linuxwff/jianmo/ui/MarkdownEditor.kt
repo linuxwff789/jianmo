@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -175,8 +176,9 @@ fun MarkdownEditor(
     header: (@Composable () -> Unit)? = null,
     onScrollPosition: (Int) -> Unit = {},
     onRequestEdit: ((String, Int) -> Unit)? = null,
+    listState: LazyListState? = null,
 ) {
-    val listState = rememberLazyListState()
+    val listState = listState ?: rememberLazyListState()
     val latestOnScroll = rememberUpdatedState(onScrollPosition)
     LaunchedEffect(listState) {
         snapshotFlow {
