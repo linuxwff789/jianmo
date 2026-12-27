@@ -149,6 +149,8 @@ fun EditorScreen(
     var showImages by remember { mutableStateOf(false) }
     var imageFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var pendingDeleteImage by remember { mutableStateOf<String?>(null) }
+    val titleFocusRequester = remember(articleId) { FocusRequester() }
+    val bodyFocusRequester = remember(articleId) { FocusRequester() }
     var showSecondPicker by remember { mutableStateOf(false) }
     var topBarHidden by remember(articleId) { mutableStateOf(false) }
     var showWriteCache by remember { mutableStateOf(false) }
@@ -346,9 +348,6 @@ fun EditorScreen(
     val canEdit = editing && !locked
     val currentPlainText = if (format == "text") textBody else editorState.plainText()
     val wordCount = MarkdownTools.countWords(currentPlainText, app.prefs.wordCountMode)
-    val titleFocusRequester = remember(articleId) { FocusRequester() }
-    val bodyFocusRequester = remember(articleId) { FocusRequester() }
-
     val titleField: @Composable () -> Unit = {
         BasicTextField(
             value = title,
