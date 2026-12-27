@@ -25,7 +25,7 @@ object SensitiveWords {
         val merged = ArrayList<IntRange>()
         for (r in found) {
             if (r.isEmpty()) continue
-            if (merged.isNotEmpty() && r.first <= merged.last().last + 1) {
+            if (merged.isNotEmpty() && r.first <= merged.last().last) {
                 val last = merged.removeAt(merged.size - 1)
                 merged.add(last.first..maxOf(last.last, r.last))
             } else {
