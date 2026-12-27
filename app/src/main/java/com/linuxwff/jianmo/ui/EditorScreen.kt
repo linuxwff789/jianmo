@@ -161,6 +161,7 @@ fun EditorScreen(
     var sourceSelection by remember(articleId) { mutableStateOf(TextRange(initialBody.length)) }
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var pendingEditFocus by remember(articleId) { mutableStateOf(false) }
+    var editSession by remember(articleId) { mutableStateOf(0) }
     var showMore by remember { mutableStateOf(false) }
     var showImages by remember { mutableStateOf(false) }
     var imageFiles by remember { mutableStateOf<List<File>>(emptyList()) }
@@ -677,10 +678,12 @@ fun EditorScreen(
                     keepBlankLinesOnPaste = app.prefs.pasteKeepBlankLines,
                     typewriterMode = app.prefs.typewriterMode,
                     selection = sourceSelection,
+                    editSession = editSession,
                     onLayout = { textLayout = it },
                     onRequestEdit = if (!editing && !locked) {
                         { offset ->
                             sourceSelection = TextRange(offset.coerceIn(0, textBody.length))
+                            editSession++
                             editing = true
                             pendingEditFocus = true
                         }
@@ -1587,6 +1590,7 @@ internal fun PlainTextEditor(
     keepBlankLinesOnPaste: Boolean = true,
     typewriterMode: Boolean = false,
     selection: TextRange? = null,
+    editSession: Int = 0,
     onLayout: (TextLayoutResult) -> Unit = {},
     onRequestEdit: ((Int) -> Unit)? = null,
     onSelectionChange: (TextRange) -> Unit = {},
@@ -1618,8 +1622,15 @@ internal fun PlainTextEditor(
         }
         return builder.toAnnotatedString()
     }
-    var tfv by remember {
-        mutableStateOf(TextFieldValue(buildPlain(text), selection = TextRange(text.length)))
+    var tfv by remember(editSession) {
+        mutableStateOf(
+            TextFieldValue(
+                buildPlain(text),
+                selection = selection?.let {
+                    TextRange(it.min.coerceIn(0, text.length), it.max.coerceIn(0, text.length))
+                } ?: TextRange(text.length),
+            ),
+        )
     }
     LaunchedEffect(selection) {
         if (selection != null && selection != tfv.selection) {

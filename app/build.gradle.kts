@@ -14,8 +14,8 @@ android {
         applicationId = "com.linuxwff.jianmo"
         minSdk = 26
         targetSdk = 37
-        versionCode = 55
-        versionName = "0.3.4.22"
+        versionCode = 56
+        versionName = "0.3.4.23"
     }
 
     signingConfigs {
