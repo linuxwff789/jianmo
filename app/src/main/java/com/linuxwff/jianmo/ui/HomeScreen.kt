@@ -131,6 +131,9 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<ArticleMeta?>(null) }
+    var pendingPurge by remember { mutableStateOf<ArticleMeta?>(null) }
+    var showClearConfirm by remember { mutableStateOf(false) }
     val summaries = remember { mutableStateMapOf<String, String>() }
     val deleted = app.articles.filter { it.deleted }.sortedByDescending { it.updatedAt }
 
@@ -215,8 +218,8 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                         app.selectArticle(article.id)
                         onClose()
                     },
-                    onLongClick = { app.deleteArticle(article.id) },
-                    onDelete = { app.deleteArticle(article.id) },
+                    onLongClick = { pendingDelete = article },
+                    onDelete = { pendingDelete = article },
                 )
             }
             item { Spacer(Modifier.height(16.dp)) }
@@ -280,7 +283,7 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                             TextButton(onClick = { app.restoreArticle(article.id) }) {
                                 Text("恢复")
                             }
-                            TextButton(onClick = { app.purgeArticle(article.id) }) {
+                            TextButton(onClick = { pendingPurge = article }) {
                                 Text("删除", color = Color(0xFFFF3B30))
                             }
                         }
@@ -290,13 +293,69 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
             confirmButton = {
                 Row {
                     TextButton(
-                        onClick = { app.clearTrash() },
+                        onClick = { showClearConfirm = true },
                         enabled = deleted.isNotEmpty(),
                     ) {
                         Text("清空", color = if (deleted.isNotEmpty()) Color(0xFFFF3B30) else LocalAppColors.current.secondary)
                     }
                     TextButton(onClick = { showTrash = false }) { Text("关闭") }
                 }
+            },
+        )
+    }
+
+    pendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            containerColor = colors.card,
+            title = { Text("删除文章") },
+            text = { Text("确定删除《${target.title.ifBlank { "未命名" }}》吗？文章会移入废纸篓，可在废纸篓中恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = target.id
+                    pendingDelete = null
+                    app.deleteArticle(id)
+                }) { Text("删除", color = Color(0xFFFF3B30)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+            },
+        )
+    }
+
+    pendingPurge?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingPurge = null },
+            containerColor = colors.card,
+            title = { Text("彻底删除") },
+            text = { Text("确定彻底删除《${target.title.ifBlank { "未命名" }}》吗？删除后无法恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = target.id
+                    pendingPurge = null
+                    app.purgeArticle(id)
+                }) { Text("彻底删除", color = Color(0xFFFF3B30)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPurge = null }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            containerColor = colors.card,
+            title = { Text("清空废纸篓") },
+            text = { Text("将彻底删除废纸篓中的 ${deleted.size} 篇文章，删除后无法恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearConfirm = false
+                    app.clearTrash()
+                }) { Text("清空", color = Color(0xFFFF3B30)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) { Text("取消") }
             },
         )
     }
