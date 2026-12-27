@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linuxwff.jianmo.AppScreen
 import com.linuxwff.jianmo.AppState
+import com.linuxwff.jianmo.editor.MarkdownTools
+import com.linuxwff.jianmo.editor.QuickBarConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,6 +60,9 @@ fun SettingsScreen(app: AppState) {
     var pendingRestore by remember { mutableStateOf<String?>(null) }
     var pendingDeleteBackup by remember { mutableStateOf<String?>(null) }
     var showSnippetDialog by remember { mutableStateOf(false) }
+    var showQuickConfig by remember { mutableStateOf(false) }
+    var quickConfigDraft by remember { mutableStateOf(QuickBarConfig.defaultBars()) }
+    var addBarIndex by remember { mutableStateOf<Int?>(null) }
     var snippetDraft by remember { mutableStateOf("") }
     var showSensitiveDialog by remember { mutableStateOf(false) }
     var sensitiveDraft by remember { mutableStateOf("") }
@@ -88,7 +93,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.3.4.7",
+                    title = "简墨 v0.3.4.8",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -344,6 +349,16 @@ fun SettingsScreen(app: AppState) {
                 )
                 CardDivider()
                 SettingRow(
+                    title = "快捷输入栏配置",
+                    subtitle = "5 栏可配置：添加/删除内置动作、自定义短语，调整顺序",
+                    icon = Icons.Outlined.Edit,
+                    onClick = {
+                        quickConfigDraft = QuickBarConfig.parse(app.prefs.quickBarConfig)
+                        showQuickConfig = true
+                    },
+                )
+                CardDivider()
+                SettingRow(
                     title = "自定义快捷输入项",
                     subtitle = "每行一个短语，显示在快捷输入栏中，点击即可插入",
                     icon = Icons.Outlined.Edit,
@@ -440,7 +455,7 @@ fun SettingsScreen(app: AppState) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.3.4.7 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
+                    subtitle = "0.3.4.8 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }
@@ -509,6 +524,113 @@ fun SettingsScreen(app: AppState) {
             },
             dismissButton = {
                 TextButton(onClick = { showSensitiveDialog = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showQuickConfig) {
+        val snippets = MarkdownTools.parseQuickSnippets(app.prefs.quickSnippets)
+        AlertDialog(
+            onDismissRequest = { showQuickConfig = false },
+            containerColor = colors.card,
+            title = { Text("快捷输入栏配置") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    Text("5 栏快捷输入，空栏不显示；每栏可添加内置动作或自定义短语，可调整顺序。", fontSize = 12.sp, color = colors.secondary)
+                    Spacer(Modifier.height(8.dp))
+                    quickConfigDraft.forEachIndexed { bi, actions ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text("栏${bi + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { addBarIndex = bi }) { Text("＋添加", fontSize = 12.sp) }
+                        }
+                        if (actions.isEmpty()) {
+                            Text("（空，不显示此栏）", fontSize = 11.5.sp, color = colors.secondary)
+                        }
+                        actions.forEachIndexed { ai, token ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    QuickBarConfig.label(token, snippets),
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = {
+                                    if (ai > 0) {
+                                        val list = actions.toMutableList()
+                                        val t = list.removeAt(ai); list.add(ai - 1, t)
+                                        quickConfigDraft = quickConfigDraft.mapIndexed { idx, b -> if (idx == bi) list else b }
+                                    }
+                                }) { Text("↑", fontSize = 11.sp) }
+                                TextButton(onClick = {
+                                    if (ai < actions.size - 1) {
+                                        val list = actions.toMutableList()
+                                        val t = list.removeAt(ai); list.add(ai + 1, t)
+                                        quickConfigDraft = quickConfigDraft.mapIndexed { idx, b -> if (idx == bi) list else b }
+                                    }
+                                }) { Text("↓", fontSize = 11.sp) }
+                                TextButton(onClick = {
+                                    val list = actions.toMutableList()
+                                    list.removeAt(ai)
+                                    quickConfigDraft = quickConfigDraft.mapIndexed { idx, b -> if (idx == bi) list else b }
+                                }) { Text("删", fontSize = 11.sp) }
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    app.prefs.quickBarConfig = QuickBarConfig.encode(quickConfigDraft)
+                    showQuickConfig = false
+                    app.toast("已保存快捷输入栏配置")
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showQuickConfig = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (addBarIndex != null) {
+        val bi = addBarIndex ?: 0
+        val snippets = MarkdownTools.parseQuickSnippets(app.prefs.quickSnippets)
+        AlertDialog(
+            onDismissRequest = { addBarIndex = null },
+            containerColor = colors.card,
+            title = { Text("添加到栏${bi + 1}") },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    QuickBarConfig.builtins.forEach { def ->
+                        TextButton(
+                            onClick = {
+                                val list = quickConfigDraft.getOrNull(bi).orEmpty() + def.id
+                                quickConfigDraft = quickConfigDraft.mapIndexed { idx, b -> if (idx == bi) list else b }
+                                addBarIndex = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(def.label, fontSize = 13.sp, modifier = Modifier.fillMaxWidth()) }
+                    }
+                    if (snippets.isNotEmpty()) {
+                        Text("自定义短语", fontSize = 12.sp, color = colors.secondary, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    snippets.forEachIndexed { idx, sn ->
+                        TextButton(
+                            onClick = {
+                                val list = quickConfigDraft.getOrNull(bi).orEmpty() + "snippet:$idx"
+                                quickConfigDraft = quickConfigDraft.mapIndexed { i, b -> if (i == bi) list else b }
+                                addBarIndex = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(sn.replace("
+", " "), fontSize = 13.sp, modifier = Modifier.fillMaxWidth()) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { addBarIndex = null }) { Text("关闭") }
             },
         )
     }

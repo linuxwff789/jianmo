@@ -243,6 +243,14 @@ class AppPreferences(context: Context) {
             prefs.edit().putString(KEY_WORD_COUNT_MODE, v).apply()
         }
 
+    private var _quickBarConfig by mutableStateOf(prefs.getString(KEY_QUICK_BAR_CONFIG, "") ?: "")
+    var quickBarConfig: String
+        get() = _quickBarConfig
+        set(v) {
+            _quickBarConfig = v
+            prefs.edit().putString(KEY_QUICK_BAR_CONFIG, v).apply()
+        }
+
     private var _quickInputBar by mutableStateOf(prefs.getBoolean(KEY_QUICK_INPUT_BAR, true))
     var quickInputBar: Boolean
         get() = _quickInputBar
@@ -329,6 +337,7 @@ class AppPreferences(context: Context) {
         private const val KEY_FIRST_LINE_INDENT = "first_line_indent"
         private const val KEY_FONT_MODE = "font_mode"
         private const val KEY_QUICK_INPUT_BAR = "quick_input_bar"
+        private const val KEY_QUICK_BAR_CONFIG = "quick_bar_config"
         private const val KEY_WORD_COUNT_MODE = "word_count_mode"
         private const val KEY_AUTO_PAIR = "auto_pair"
         private const val KEY_PAPER_STYLE = "paper_style"

@@ -197,4 +197,41 @@ object MarkdownTools {
         if (fixed == inserted) return null
         return newText.substring(0, p) + fixed + newText.substring(newText.length - s)
     }
+    fun toggleParagraphIndent(text: String, cursor: Int): Pair<String, Int> {
+        val pos = cursor.coerceIn(0, text.length)
+        val lineStart = if (pos == 0) 0 else text.lastIndexOf('\n', pos - 1).let { if (it < 0) 0 else it + 1 }
+        val prefix = "\u3000\u3000"
+        return if (text.startsWith(prefix, lineStart)) {
+            val newText = text.removeRange(lineStart, lineStart + prefix.length)
+            val newPos = (pos - prefix.length).coerceIn(lineStart, newText.length)
+            newText to newPos
+        } else {
+            val newText = text.substring(0, lineStart) + prefix + text.substring(lineStart)
+            newText to (pos + prefix.length)
+        }
+    }
+
+    fun moveParagraphUp(text: String, cursor: Int): Pair<String, Int>? {
+        val paras = text.split("\n\n")
+        if (paras.size < 2) return null
+        val starts = IntArray(paras.size)
+        var off = 0
+        for (i in paras.indices) {
+            starts[i] = off
+            off += paras[i].length + 2
+        }
+        val pos = cursor.coerceIn(0, text.length)
+        var idx = paras.indices.lastOrNull { starts[it] <= pos } ?: 0
+        if (idx <= 0) return null
+        val prev = idx - 1
+        val curOffset = pos - starts[idx]
+        val swapped = paras.toMutableList()
+        val tmp = swapped[prev]; swapped[prev] = swapped[idx]; swapped[idx] = tmp
+        val newText = swapped.joinToString("\n\n")
+        val prevLen = paras[prev].length
+        val curLen = paras[idx].length
+        val newStart = starts[prev]
+        val newPos = (newStart + curOffset).coerceIn(newStart, newStart + curLen)
+        return newText to newPos
+    }
 }

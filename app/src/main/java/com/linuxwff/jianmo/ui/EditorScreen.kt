@@ -112,6 +112,7 @@ import com.linuxwff.jianmo.data.HistoryEntry
 import com.linuxwff.jianmo.data.RecoverEntry
 import com.linuxwff.jianmo.editor.BlockKind
 import com.linuxwff.jianmo.editor.ImageTools
+import com.linuxwff.jianmo.editor.QuickBarConfig
 import com.linuxwff.jianmo.editor.InlineStyle
 import com.linuxwff.jianmo.editor.MarkdownEditorState
 import com.linuxwff.jianmo.editor.MarkdownTools
@@ -676,9 +677,9 @@ fun EditorScreen(
             LabelPill(text = wordCount.toString())
         }
 
+        val textScroll = rememberScrollState()
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (format == "text") {
-                val textScroll = rememberScrollState()
                 LaunchedEffect(textScroll.value, app.prefs.hideTopBarOnScroll, imeVisible) {
                     if (!app.prefs.hideTopBarOnScroll || imeVisible) {
                         topBarHidden = false
@@ -721,6 +722,7 @@ fun EditorScreen(
                     autoBlankLineOnNewline = app.prefs.autoBlankLineOnNewline,
                     keepBlankLinesOnPaste = app.prefs.pasteKeepBlankLines,
                     typewriterMode = app.prefs.typewriterMode,
+                    selection = sourceSelection,
                     onSelectionChange = { sourceSelection = it },
                     )
                 }
@@ -770,44 +772,121 @@ fun EditorScreen(
         }
 
         if (app.prefs.quickInputBar && canEdit && imeVisible) {
+            val bars = QuickBarConfig.parse(app.prefs.quickBarConfig)
+                .withIndex().filter { it.value.isNotEmpty() }
+                .map { it.index to it.value }
+            val customSnippets = MarkdownTools.parseQuickSnippets(app.prefs.quickSnippets)
             QuickInputBar(
-                customSnippets = MarkdownTools.parseQuickSnippets(app.prefs.quickSnippets),
-                onInsert = { insertSnippet(it) },
-                onPair = { open, close ->
-                    if (format == "text") {
-                        val (newText, newCursor) = MarkdownTools.wrapSelection(
-                            textBody,
-                            sourceSelection.min,
-                            sourceSelection.max,
-                            open,
-                            close,
-                        )
-                        if (newText != textBody) {
-                            val now = System.currentTimeMillis()
-                            if (now - lastTextEditAt > 800 || textUndo.isEmpty()) {
-                                textUndo = (textUndo + textBody).takeLast(80)
-                            }
-                            textRedo = emptyList()
-                            lastTextEditAt = 0L
-                            textBody = newText
-                            sourceSelection = TextRange(newCursor)
+                bars = bars,
+                customSnippets = customSnippets,
+                onAction = { token ->
+                    fun pushTextUndo() {
+                        val now = System.currentTimeMillis()
+                        if (now - lastTextEditAt > 800 || textUndo.isEmpty()) {
+                            textUndo = (textUndo + textBody).takeLast(80)
                         }
-                    } else {
-                        insertSnippet(open + close)
+                        textRedo = emptyList()
+                        lastTextEditAt = 0L
                     }
-                },
-                canUndo = !locked && (if (format == "text") textUndo.isNotEmpty() else editorState.canUndo()),
-                canRedo = !locked && (if (format == "text") textRedo.isNotEmpty() else editorState.canRedo()),
-                onUndo = { if (editing && !locked) { if (format == "text") undoText() else editorState.undo() } },
-                onRedo = { if (editing && !locked) { if (format == "text") redoText() else editorState.redo() } },
-                onCopy = { app.copyBodyText(currentPlainText) },
-                onFormat = {
-                    val formatted = MarkdownTools.formatLayout(currentSource())
-                    if (formatted != currentSource()) {
-                        applySource(formatted)
-                        app.toast("已排版")
-                    } else {
-                        app.toast("正文已是整齐排版")
+                    fun replaceText(newText: String, newCursor: Int) {
+                        if (newText != textBody) {
+                            pushTextUndo()
+                            textBody = newText
+                            sourceSelection = TextRange(newCursor.coerceIn(0, newText.length))
+                        }
+                    }
+                    fun pair(open: String, close: String) {
+                        if (format == "text") {
+                            val (newText, newCursor) = MarkdownTools.wrapSelection(
+                                textBody, sourceSelection.min, sourceSelection.max, open, close,
+                            )
+                            replaceText(newText, newCursor)
+                        } else {
+                            insertSnippet(open + close)
+                        }
+                    }
+                    when (token) {
+                        "undo" -> if (format == "text") undoText() else editorState.undo()
+                        "redo" -> if (format == "text") redoText() else editorState.redo()
+                        "copy" -> app.copyBodyText(currentPlainText)
+                        "format" -> {
+                            val formatted = MarkdownTools.formatLayout(currentSource())
+                            if (formatted != currentSource()) {
+                                applySource(formatted)
+                                app.toast("已排版")
+                            } else {
+                                app.toast("正文已是整齐排版")
+                            }
+                        }
+                        "time" -> insertSnippet(MarkdownTools.timeText())
+                        "date" -> insertSnippet(MarkdownTools.dateText())
+                        "weekday" -> insertSnippet(MarkdownTools.weekdayText())
+                        "datetime" -> insertSnippet(MarkdownTools.dateTimeText())
+                        "quote_cn" -> pair("“", "”")
+                        "quote_jp" -> pair("「", "」")
+                        "paren" -> pair("（", "）")
+                        "book" -> pair("《", "》")
+                        "bracket" -> pair("【", "】")
+                        "indent" -> {
+                            if (format == "text") {
+                                val (nt, nc) = MarkdownTools.toggleParagraphIndent(textBody, sourceSelection.min)
+                                replaceText(nt, nc)
+                            } else {
+                                insertSnippet("\u3000\u3000")
+                            }
+                        }
+                        "cursor_left", "cursor_right" -> {
+                            val delta = if (token == "cursor_left") -1 else 1
+                            if (format == "text") {
+                                val sel = sourceSelection
+                                val pos = if (sel.min == sel.max) {
+                                    (sel.min + delta).coerceIn(0, textBody.length)
+                                } else if (delta < 0) sel.min else sel.max
+                                sourceSelection = TextRange(pos)
+                            } else {
+                                val b = editorState.activeBlock()
+                                if (b != null) {
+                                    val sel = editorState.selection
+                                    val pos = (sel.max + delta).coerceIn(0, b.text.length)
+                                    editorState.selection = TextRange(pos)
+                                }
+                            }
+                            try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
+                        }
+                        "focus_top", "focus_bottom" -> {
+                            if (format == "text") {
+                                val pos = if (token == "focus_top") 0 else textBody.length
+                                sourceSelection = TextRange(pos)
+                                scope.launch { textScroll.scrollTo(if (token == "focus_top") 0 else textScroll.maxValue) }
+                            } else {
+                                val b = if (token == "focus_top") editorState.blocks.firstOrNull() else editorState.blocks.lastOrNull()
+                                if (b != null) {
+                                    editorState.activeId = b.id
+                                    editorState.selection = TextRange(if (token == "focus_top") 0 else b.text.length)
+                                }
+                            }
+                            try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
+                        }
+                        "up_paragraph" -> {
+                            if (format == "text") {
+                                val moved = MarkdownTools.moveParagraphUp(textBody, sourceSelection.min)
+                                if (moved != null) replaceText(moved.first, moved.second)
+                            } else {
+                                val idx = editorState.blocks.indexOfFirst { it.id == editorState.activeId }
+                                if (idx > 0) {
+                                    val prev = editorState.blocks[idx - 1]
+                                    editorState.blocks[idx - 1] = editorState.blocks[idx]
+                                    editorState.blocks[idx] = prev
+                                    editorState.activeId = editorState.blocks[idx - 1].id
+                                }
+                            }
+                        }
+                        "search" -> onOpenDrawer()
+                        else -> {
+                            val text = QuickBarConfig.customText(token) ?: token.removePrefix("snippet:").toIntOrNull()
+                                ?.let { customSnippets.getOrNull(it) }
+                            if (text != null) insertSnippet(text)
+                        }
                     }
                 },
             )
@@ -1363,18 +1442,15 @@ private val EMPTY_MARKS = emptyList<com.linuxwff.jianmo.editor.Mark>()
 
 @Composable
 private fun QuickInputBar(
+    bars: List<Pair<Int, List<String>>>,
     customSnippets: List<String>,
-    onInsert: (String) -> Unit,
-    onPair: (String, String) -> Unit,
-    canUndo: Boolean,
-    canRedo: Boolean,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
-    onCopy: () -> Unit,
-    onFormat: () -> Unit,
+    onAction: (String) -> Unit,
 ) {
+    if (bars.isEmpty()) return
     val colors = LocalAppColors.current
     var page by remember { mutableStateOf(0) }
+    val safePage = page.coerceIn(0, bars.size - 1)
+    val current = bars[safePage]
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1382,58 +1458,34 @@ private fun QuickInputBar(
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val pages = listOf("栏1", "栏2", "栏3")
-            pages.forEachIndexed { index, label ->
+            bars.forEachIndexed { index, (barIndex, _) ->
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (page == index) colors.accentSoft else Color.Transparent)
+                        .background(if (safePage == index) colors.accentSoft else Color.Transparent)
                         .clickable { page = index }
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
-                    Text(label, fontSize = 11.5.sp, color = if (page == index) colors.accent else colors.secondary)
+                    Text("栏${barIndex + 1}", fontSize = 11.5.sp, color = if (safePage == index) colors.accent else colors.secondary)
                 }
             }
         }
         Spacer(Modifier.height(3.dp))
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (page == 0) {
-                TagButton(label = "撤销", selected = false, onClick = onUndo)
-                TagButton(label = "重做", selected = false, onClick = onRedo)
-                TagButton(label = "复制", selected = false, onClick = onCopy)
-                TagButton(label = "一键排版", selected = false, onClick = onFormat)
-            } else if (page == 1) {
-                TagButton(label = "时间", selected = false, onClick = { onInsert(MarkdownTools.timeText()) })
-                TagButton(label = "日期", selected = false, onClick = { onInsert(MarkdownTools.dateText()) })
-                TagButton(label = "星期", selected = false, onClick = { onInsert(MarkdownTools.weekdayText()) })
-                TagButton(label = "日期时间", selected = false, onClick = { onInsert(MarkdownTools.dateTimeText()) })
-            } else {
-                TagButton(label = "“”", selected = false, onClick = { onPair("“", "”") })
-                TagButton(label = "「」", selected = false, onClick = { onPair("「", "」") })
-                TagButton(label = "（）", selected = false, onClick = { onPair("（", "）") })
-                TagButton(label = "《》", selected = false, onClick = { onPair("《", "》") })
-                TagButton(label = "【】", selected = false, onClick = { onPair("【", "】") })
-            }
-            if (page == 2 && customSnippets.isNotEmpty()) {
-                Box(Modifier.width(1.dp).height(20.dp).background(colors.divider))
-            }
-            if (page == 2) {
-                customSnippets.forEach { snippet ->
-                    val label = snippet.replace("\n", " ").let { if (it.length > 12) it.take(12) + "…" else it }
-                    TagButton(label = label, selected = false, onClick = { onInsert(snippet) })
-                }
+            current.second.forEach { token ->
+                TagButton(
+                    label = QuickBarConfig.label(token, customSnippets),
+                    selected = false,
+                    onClick = { onAction(token) },
+                )
             }
         }
     }
@@ -1457,6 +1509,7 @@ internal fun PlainTextEditor(
     autoBlankLineOnNewline: Boolean = false,
     keepBlankLinesOnPaste: Boolean = true,
     typewriterMode: Boolean = false,
+    selection: TextRange? = null,
     onSelectionChange: (TextRange) -> Unit = {},
 ) {
     val indentFirstLineSp = if (firstLineIndent) fontSize * 2f else 0f
@@ -1486,6 +1539,13 @@ internal fun PlainTextEditor(
         return builder.toAnnotatedString()
     }
     var tfv by remember {
+    LaunchedEffect(selection) {
+        if (selection != null && selection != tfv.selection) {
+            val s = selection.min.coerceIn(0, tfv.text.length)
+            val e = selection.max.coerceIn(0, tfv.text.length)
+            tfv = tfv.copy(selection = TextRange(s, e))
+        }
+    }
         mutableStateOf(TextFieldValue(buildPlain(text), selection = TextRange(text.length)))
     }
     LaunchedEffect(text, indentFirstLineSp, sensitiveWords, typewriterMode, tfv.selection.start) {
