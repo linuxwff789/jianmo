@@ -27,6 +27,18 @@ object ArticleExporter {
     private fun timestamp(): String =
         SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
 
+    fun exportMergedMarkdown(context: Context, bookName: String, content: String): String? {
+        return try {
+            val safeName = MarkdownTools.safeFileName(bookName).ifBlank { "合书" }
+            val displayName = "简墨-$safeName-${timestamp()}.md"
+            saveToDownloads(context, displayName, "text/markdown") { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun exportLongImage(context: Context, title: String, body: String): String? {
         return try {
             val safeTitle = MarkdownTools.safeFileName(title)

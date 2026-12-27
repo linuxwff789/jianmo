@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linuxwff.jianmo.AppState
 import com.linuxwff.jianmo.editor.MarkdownTools
+import com.linuxwff.jianmo.export.ArticleExporter
+import com.linuxwff.jianmo.export.BookMerger
 import com.linuxwff.jianmo.data.ArticleGrouping
 import com.linuxwff.jianmo.data.ArticleMeta
 import kotlinx.coroutines.Dispatchers
@@ -146,6 +148,8 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
     var showVolumeDialog by remember { mutableStateOf(false) }
     var volumeDraft by remember { mutableStateOf("") }
     var showDeleteEmptyConfirm by remember { mutableStateOf(false) }
+    var showMergeConfirm by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val collapsedVolumes = remember { mutableStateMapOf<String, Boolean>() }
     val summaries = remember { mutableStateMapOf<String, String>() }
     val wordCounts = remember { mutableStateMapOf<String, Int>() }
@@ -243,6 +247,13 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                                 .distinct()
                                 .forEach { collapsedVolumes[it] = true }
                             showMore = false
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("合并成书导出") },
+                        onClick = {
+                            showMore = false
+                            showMergeConfirm = true
                         },
                     )
                     DropdownMenuItem(
@@ -469,6 +480,33 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { showVolumeDialog = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showMergeConfirm) {
+        AlertDialog(
+            onDismissRequest = { showMergeConfirm = false },
+            containerColor = colors.card,
+            title = { Text("合并成书导出") },
+            text = { Text("将把当前 ${app.visibleArticles.size} 篇文章按卷顺序合并导出为 Markdown 文件，保存到 Download 目录。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showMergeConfirm = false
+                    val snapshot = app.visibleArticles
+                    val ctx = app.appContext
+                    scope.launch {
+                        val name = withContext(Dispatchers.IO) {
+                            val entries = snapshot.map { it to app.repo.readBody(it.id) }
+                            val merged = BookMerger.merge(entries)
+                            ArticleExporter.exportMergedMarkdown(ctx, "合书", merged)
+                        }
+                        app.toast(if (name != null) "已导出：$name" else "导出失败")
+                    }
+                }) { Text("导出") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMergeConfirm = false }) { Text("取消") }
             },
         )
     }
