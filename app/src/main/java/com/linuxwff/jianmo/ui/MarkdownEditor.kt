@@ -209,6 +209,8 @@ private fun BlockView(
     quoteContinuousBottom: Boolean = false,
     lineSpacing: Float = 1.7f,
     firstLineIndent: Boolean = false,
+    autoPair: Boolean = false,
+    autoDeleteSymbols: Boolean = false,
 ) {
     val focusRequester = remember(block.id) { FocusRequester() }
     LaunchedEffect(state.requestFocusId) {
