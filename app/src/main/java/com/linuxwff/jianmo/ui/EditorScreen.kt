@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -102,6 +103,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -416,7 +418,20 @@ fun EditorScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(paperBackground(colors, app.prefs.paperStyle))
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .pointerInput(app.secondEditorMode) {
+                var total = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { total = 0f },
+                    onDragEnd = {
+                        if (kotlin.math.abs(total) > 140f) {
+                            app.secondEditorMode = !app.secondEditorMode
+                            if (app.secondEditorMode) showSecondHint = true
+                        }
+                    },
+                    onHorizontalDrag = { _, dragAmount -> total += dragAmount },
+                )
+            },
     ) {
         if (!(app.prefs.hideTopBarOnScroll && topBarHidden)) {
         Box(
