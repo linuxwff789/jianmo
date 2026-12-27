@@ -20,6 +20,8 @@ import java.util.Locale
 import java.util.UUID
 
 data class HistoryEntry(val timestamp: Long, val text: String)
+data class TimeNote(val id: String, val text: String, val timestamp: Long)
+
 data class RecoverEntry(
     val sourceId: String,
     val title: String,
@@ -38,6 +40,7 @@ class WorkspaceRepository(context: Context) {
     private val volumesFile: File = File(baseDir, "volumes.json")
     private val backupsDir: File = File(baseDir, "backups").also { it.mkdirs() }
     private val cacheDir: File = File(baseDir, "cache").also { it.mkdirs() }
+    private val timeMachineFile: File = File(baseDir, "time_machine.json")
     private val libraryFile: File = File(baseDir, "library.json")
     private val syncBaseFile: File = File(baseDir, ".sync.json")
 
@@ -197,6 +200,49 @@ class WorkspaceRepository(context: Context) {
         try {
             File(historyDir, id).deleteRecursively()
         } catch (_: Throwable) {
+        }
+    }
+
+    fun loadTimeNotes(): List<TimeNote> {
+        return try {
+            if (!timeMachineFile.exists()) return emptyList()
+            val arr = JSONArray(timeMachineFile.readText(Charsets.UTF_8))
+            val list = ArrayList<TimeNote>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                list.add(
+                    TimeNote(
+                        id = o.optString("id", java.util.UUID.randomUUID().toString()),
+                        text = o.optString("text", ""),
+                        timestamp = o.optLong("timestamp", 0L),
+                    )
+                )
+            }
+            list.sortedBy { it.timestamp }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    fun addTimeNote(text: String): TimeNote? {
+        try {
+            val trimmed = text.trim()
+            if (trimmed.isEmpty()) return null
+            val list = loadTimeNotes().toMutableList()
+            val note = TimeNote(java.util.UUID.randomUUID().toString(), trimmed, System.currentTimeMillis())
+            list.add(note)
+            val arr = JSONArray()
+            for (n in list) {
+                arr.put(JSONObject().apply {
+                    put("id", n.id)
+                    put("text", n.text)
+                    put("timestamp", n.timestamp)
+                })
+            }
+            atomicWriteText(timeMachineFile, arr.toString(2))
+            return note
+        } catch (_: Throwable) {
+            return null
         }
     }
 

@@ -153,6 +153,7 @@ fun EditorScreen(
     val titleFocusRequester = remember(articleId) { FocusRequester() }
     val bodyFocusRequester = remember(articleId) { FocusRequester() }
     var showSecondPicker by remember { mutableStateOf(false) }
+    var showSecondHint by remember { mutableStateOf(false) }
     var topBarHidden by remember(articleId) { mutableStateOf(false) }
     LaunchedEffect(app.prefs.hideTopBarOnScroll) {
         if (!app.prefs.hideTopBarOnScroll) topBarHidden = false
@@ -402,13 +403,13 @@ fun EditorScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         if (!(app.prefs.hideTopBarOnScroll && topBarHidden)) {
-        Row(
+        Box(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            RoundButton(onClick = onOpenDrawer, icon = Icons.Outlined.Menu, contentDescription = "篇章")
-            Spacer(Modifier.weight(1f))
-            Box {
+            Box(modifier = Modifier.align(if (app.secondEditorMode) Alignment.CenterEnd else Alignment.CenterStart)) {
+                RoundButton(onClick = onOpenDrawer, icon = Icons.Outlined.Menu, contentDescription = "篇章")
+            }
+            Box(modifier = Modifier.align(if (app.secondEditorMode) Alignment.CenterStart else Alignment.CenterEnd)) {
                 Row(
                     modifier = Modifier
                         .height(46.dp)
@@ -522,9 +523,13 @@ fun EditorScreen(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("第二编辑器") },
+                        text = { Text(if (app.secondEditorMode) "第一编辑器" else "第二编辑器") },
                         leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                        onClick = { showMore = false; showSecondPicker = true },
+                        onClick = {
+                            showMore = false
+                            app.secondEditorMode = !app.secondEditorMode
+                            if (app.secondEditorMode) showSecondHint = true
+                        },
                     )
                     DropdownMenuItem(
                         text = { Text("双栏模式") },
@@ -625,13 +630,7 @@ fun EditorScreen(
                     DropdownMenuItem(
                         text = { Text("时光机") },
                         leadingIcon = { Icon(Icons.Outlined.History, null) },
-                        onClick = {
-                            showMore = false
-                            scope.launch {
-                                timeEntries = withContext(Dispatchers.IO) { app.repo.listAllSnapshots() }
-                                showTimeMachine = true
-                            }
-                        },
+                        onClick = { showMore = false; app.screen = AppScreen.TimeMachine },
                     )
                     DropdownMenuItem(
                         text = { Text("图片资源") },
@@ -834,6 +833,18 @@ fun EditorScreen(
                 enabled = editing && !locked && (if (format == "text") textRedo.isNotEmpty() else editorState.canRedo()),
             )
         }
+    }
+
+    if (showSecondHint) {
+        AlertDialog(
+            onDismissRequest = { showSecondHint = false },
+            containerColor = colors.card,
+            title = { Text("第二编辑器") },
+            text = { Text("您正处在第二编辑器中，它的顶部图标和第一编辑器是位置相反的。如果您希望回到第一编辑器，可以在菜单中切换，或返回第一编辑器。") },
+            confirmButton = {
+                TextButton(onClick = { showSecondHint = false }) { Text("我知道了") }
+            },
+        )
     }
 
     if (showSecondPicker) {

@@ -75,6 +75,7 @@ fun JianMoRoot(app: AppState) {
                     AppScreen.Home -> HomeScreen(app)
                     AppScreen.Settings -> SettingsScreen(app)
                     AppScreen.Sync -> SyncScreen(app)
+                    AppScreen.TimeMachine -> TimeMachineScreen(app)
                 }
             }
         }

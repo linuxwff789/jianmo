@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-enum class AppScreen { Home, Settings, Sync }
+enum class AppScreen { Home, Settings, Sync, TimeMachine }
 
 class AppState(context: Context) {
     val appContext: Context = context.applicationContext
@@ -49,6 +49,7 @@ class AppState(context: Context) {
     var currentMarkdownProvider: (() -> String?)? = null
     var dualPane by mutableStateOf(false)
     var imeVisible by mutableStateOf(false)
+    var secondEditorMode by mutableStateOf(false)
     var secondArticleId by mutableStateOf<String?>(null)
 
     private var librarySaveJob: Job? = null
