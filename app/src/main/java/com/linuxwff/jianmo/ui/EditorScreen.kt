@@ -156,6 +156,9 @@ fun EditorScreen(
     LaunchedEffect(app.prefs.hideTopBarOnScroll) {
         if (!app.prefs.hideTopBarOnScroll) topBarHidden = false
     }
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) topBarHidden = false
+    }
     var showWriteCache by remember { mutableStateOf(false) }
     var cacheInfo by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var showUltimateRecover by remember { mutableStateOf(false) }
@@ -351,6 +354,7 @@ fun EditorScreen(
     val canEdit = editing && !locked
     val currentPlainText = if (format == "text") textBody else editorState.plainText()
     val wordCount = MarkdownTools.countWords(currentPlainText, app.prefs.wordCountMode)
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val titleField: @Composable () -> Unit = {
         BasicTextField(
             value = title,
@@ -668,8 +672,8 @@ fun EditorScreen(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (format == "text") {
                 val textScroll = rememberScrollState()
-                LaunchedEffect(textScroll.value, app.prefs.hideTopBarOnScroll) {
-                    if (!app.prefs.hideTopBarOnScroll) {
+                LaunchedEffect(textScroll.value, app.prefs.hideTopBarOnScroll, imeVisible) {
+                    if (!app.prefs.hideTopBarOnScroll || imeVisible) {
                         topBarHidden = false
                     } else if (!topBarHidden && textScroll.value > 360) {
                         topBarHidden = true
@@ -730,7 +734,7 @@ fun EditorScreen(
                     imageCornerRadius = app.prefs.imageCornerRadius,
                     header = { titleField() },
                     onScrollPosition = { pos ->
-                        if (!app.prefs.hideTopBarOnScroll) {
+                        if (!app.prefs.hideTopBarOnScroll || imeVisible) {
                             topBarHidden = false
                         } else if (!topBarHidden && pos > 360) {
                             topBarHidden = true
@@ -756,7 +760,6 @@ fun EditorScreen(
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.divider))
         }
 
-        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         if (app.prefs.quickInputBar && canEdit && imeVisible) {
             QuickInputBar(
                 customSnippets = MarkdownTools.parseQuickSnippets(app.prefs.quickSnippets),

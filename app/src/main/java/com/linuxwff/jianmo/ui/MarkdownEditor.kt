@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -172,10 +173,11 @@ fun MarkdownEditor(
     onScrollPosition: (Int) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
+    val latestOnScroll = rememberUpdatedState(onScrollPosition)
     LaunchedEffect(listState) {
         snapshotFlow {
             listState.firstVisibleItemIndex * 100000 + listState.firstVisibleItemScrollOffset
-        }.collect { onScrollPosition(it) }
+        }.collect { latestOnScroll.value(it) }
     }
     LazyColumn(
         state = listState,
