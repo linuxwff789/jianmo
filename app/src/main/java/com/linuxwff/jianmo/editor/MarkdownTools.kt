@@ -64,7 +64,7 @@ object MarkdownTools {
 
     fun combineTitleBody(title: String, body: String): String {
         val t = title.trim()
-        val b = body.trimEnd()
+        val b = body.trim()
         return when {
             t.isEmpty() -> b
             b.isEmpty() -> t
