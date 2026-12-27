@@ -105,6 +105,7 @@ import com.linuxwff.jianmo.editor.BlockKind
 import com.linuxwff.jianmo.editor.InlineStyle
 import com.linuxwff.jianmo.editor.MarkdownEditorState
 import com.linuxwff.jianmo.editor.MarkdownTools
+import com.linuxwff.jianmo.editor.SensitiveWords
 import com.linuxwff.jianmo.editor.MdBlock
 import com.linuxwff.jianmo.editor.WritingStats
 import com.linuxwff.jianmo.export.ArticleExporter
@@ -498,6 +499,7 @@ fun EditorScreen(
                     firstLineIndent = app.prefs.firstLineIndent,
                     autoPair = app.prefs.autoPair,
                     autoDeleteSymbols = app.prefs.autoDeleteSymbols,
+                    sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
                     onSelectionChange = { sourceSelection = it },
                 )
             } else {
@@ -515,6 +517,7 @@ fun EditorScreen(
                     firstLineIndent = app.prefs.firstLineIndent,
                     autoPair = app.prefs.autoPair,
                     autoDeleteSymbols = app.prefs.autoDeleteSymbols,
+                    sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
                 )
             }
         }
@@ -875,6 +878,7 @@ private fun PlainTextEditor(
     firstLineIndent: Boolean,
     autoPair: Boolean,
     autoDeleteSymbols: Boolean,
+    sensitiveWords: List<String> = emptyList(),
     onSelectionChange: (TextRange) -> Unit = {},
 ) {
     val indentFirstLineSp = if (firstLineIndent) fontSize * 2f else 0f
@@ -887,12 +891,19 @@ private fun PlainTextEditor(
                 t.length,
             )
         }
+        for (r in SensitiveWords.ranges(t, sensitiveWords)) {
+            builder.addStyle(
+                SpanStyle(background = Color(0xFFFFB300).copy(alpha = 0.35f)),
+                r.first,
+                r.last + 1,
+            )
+        }
         return builder.toAnnotatedString()
     }
     var tfv by remember {
         mutableStateOf(TextFieldValue(buildPlain(text), selection = TextRange(text.length)))
     }
-    LaunchedEffect(text, indentFirstLineSp) {
+    LaunchedEffect(text, indentFirstLineSp, sensitiveWords) {
         val ann = buildPlain(text)
         if (tfv.text != text || tfv.annotatedString != ann) {
             val s = tfv.selection.start.coerceIn(0, text.length)

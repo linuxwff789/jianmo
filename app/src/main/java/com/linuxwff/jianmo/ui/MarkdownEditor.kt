@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linuxwff.jianmo.editor.BlockKind
+import com.linuxwff.jianmo.editor.SensitiveWords
 import com.linuxwff.jianmo.editor.Mark
 import com.linuxwff.jianmo.editor.MarkdownEditorState
 import com.linuxwff.jianmo.editor.MarkdownTools
@@ -85,7 +86,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private fun buildAnnotated(text: String, marks: List<Mark>, colors: AppColors, indentFirstLineSp: Float = 0f): AnnotatedString {
+private fun buildAnnotated(
+    text: String,
+    marks: List<Mark>,
+    colors: AppColors,
+    indentFirstLineSp: Float = 0f,
+    sensitiveWords: List<String> = emptyList(),
+): AnnotatedString {
     val builder = AnnotatedString.Builder(text)
     if (indentFirstLineSp > 0f && text.isNotEmpty()) {
         builder.addStyle(
@@ -121,6 +128,13 @@ private fun buildAnnotated(text: String, marks: List<Mark>, colors: AppColors, i
         )
         builder.addStyle(style, s, e)
     }
+    for (r in SensitiveWords.ranges(text, sensitiveWords)) {
+        builder.addStyle(
+            SpanStyle(background = Color(0xFFFFB300).copy(alpha = 0.35f)),
+            r.first,
+            r.last + 1,
+        )
+    }
     return builder.toAnnotatedString()
 }
 
@@ -149,6 +163,7 @@ fun MarkdownEditor(
     firstLineIndent: Boolean = false,
     autoPair: Boolean = false,
     autoDeleteSymbols: Boolean = false,
+    sensitiveWords: List<String> = emptyList(),
 ) {
     LazyColumn(
         modifier = modifier,
@@ -181,6 +196,7 @@ fun MarkdownEditor(
                     firstLineIndent = firstLineIndent,
                     autoPair = autoPair,
                     autoDeleteSymbols = autoDeleteSymbols,
+                    sensitiveWords = sensitiveWords,
                 )
             }
         }
@@ -211,6 +227,7 @@ private fun BlockView(
     firstLineIndent: Boolean = false,
     autoPair: Boolean = false,
     autoDeleteSymbols: Boolean = false,
+    sensitiveWords: List<String> = emptyList(),
 ) {
     val focusRequester = remember(block.id) { FocusRequester() }
     LaunchedEffect(state.requestFocusId) {
@@ -228,7 +245,7 @@ private fun BlockView(
         BlockKind.TABLE -> TableBlock(state, block, readOnly, fontSize, colors)
         BlockKind.CODE -> CodeBlock(state, block, readOnly, fontSize, colors)
         BlockKind.FORMULA -> FormulaBlock(state, block, readOnly, fontSize, colors)
-        else -> TextBlock(state, index, block, readOnly, fontSize, colors, fontFamily, focusRequester, quoteContinuousTop, quoteContinuousBottom, lineSpacing, firstLineIndent, autoPair, autoDeleteSymbols)
+        else -> TextBlock(state, index, block, readOnly, fontSize, colors, fontFamily, focusRequester, quoteContinuousTop, quoteContinuousBottom, lineSpacing, firstLineIndent, autoPair, autoDeleteSymbols, sensitiveWords)
     }
 }
 
@@ -248,6 +265,7 @@ private fun TextBlock(
     firstLineIndent: Boolean = false,
     autoPair: Boolean = false,
     autoDeleteSymbols: Boolean = false,
+    sensitiveWords: List<String> = emptyList(),
 ) {
     val style = when (block.kind) {
         BlockKind.HEADING -> {
@@ -337,6 +355,7 @@ private fun TextBlock(
             indentFirstLineSp = if (firstLineIndent && block.kind == BlockKind.PARAGRAPH) fontSize * 2f else 0f,
             autoPair = autoPair,
             autoDeleteSymbols = autoDeleteSymbols,
+            sensitiveWords = sensitiveWords,
             modifier = Modifier.weight(1f).then(
                 if (isQuote) Modifier.padding(
                     end = 10.dp,
@@ -373,14 +392,15 @@ private fun InlineField(
     indentFirstLineSp: Float = 0f,
     autoPair: Boolean = false,
     autoDeleteSymbols: Boolean = false,
+    sensitiveWords: List<String> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
-    val initial = remember(block.id) { buildAnnotated(block.text, block.marks, colors, indentFirstLineSp) }
+    val initial = remember(block.id) { buildAnnotated(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords) }
     var tfv by remember(block.id) { mutableStateOf(TextFieldValue(initial, selection = TextRange.Zero)) }
     val bring = remember { BringIntoViewRequester() }
 
-    LaunchedEffect(block.text, block.marks, indentFirstLineSp) {
-        val ann = buildAnnotated(block.text, block.marks, colors, indentFirstLineSp)
+    LaunchedEffect(block.text, block.marks, indentFirstLineSp, sensitiveWords) {
+        val ann = buildAnnotated(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords)
         if (tfv.text != block.text || tfv.annotatedString != ann) {
             val s = tfv.selection.start.coerceIn(0, block.text.length)
             val e = tfv.selection.end.coerceIn(0, block.text.length)
@@ -438,16 +458,16 @@ private fun InlineField(
                 val updated = block.copy(text = leftText, marks = leftMarks)
                 val after = MdBlock(kind = continuation, text = rightText, marks = rightMarks, indent = block.indent)
                 state.replaceAndInsertAfter(block.id, updated, after)
-                tfv = TextFieldValue(buildAnnotated(leftText, leftMarks, colors, indentFirstLineSp), selection = TextRange(leftText.length))
+                tfv = TextFieldValue(buildAnnotated(leftText, leftMarks, colors, indentFirstLineSp, sensitiveWords), selection = TextRange(leftText.length))
                 return@BasicTextField
             }
             val updated = block.copy(text = usingText, marks = newMarks)
             state.updateBlock(updated)
             state.selection = usingSelection
             tfv = if (usingText == newText && usingSelection == nv.selection) {
-                nv.copy(annotatedString = buildAnnotated(newText, newMarks, colors, indentFirstLineSp))
+                nv.copy(annotatedString = buildAnnotated(newText, newMarks, colors, indentFirstLineSp, sensitiveWords))
             } else {
-                TextFieldValue(buildAnnotated(usingText, newMarks, colors, indentFirstLineSp), selection = usingSelection)
+                TextFieldValue(buildAnnotated(usingText, newMarks, colors, indentFirstLineSp, sensitiveWords), selection = usingSelection)
             }
         },
         readOnly = readOnly,

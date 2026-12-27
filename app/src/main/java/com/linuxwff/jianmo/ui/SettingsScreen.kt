@@ -58,6 +58,8 @@ fun SettingsScreen(app: AppState) {
     var pendingDeleteBackup by remember { mutableStateOf<String?>(null) }
     var showSnippetDialog by remember { mutableStateOf(false) }
     var snippetDraft by remember { mutableStateOf("") }
+    var showSensitiveDialog by remember { mutableStateOf(false) }
+    var sensitiveDraft by remember { mutableStateOf("") }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) app.importFromUri(uri)
     }
@@ -83,7 +85,7 @@ fun SettingsScreen(app: AppState) {
         ) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
-                    title = "简墨 v0.3.2.6",
+                    title = "简墨 v0.3.2.7",
                     subtitle = "原生 Markdown 写作 · 本地优先",
                     icon = Icons.Outlined.Edit,
                     showChevron = false,
@@ -320,6 +322,16 @@ fun SettingsScreen(app: AppState) {
                     },
                 )
                 CardDivider()
+                SettingRow(
+                    title = "敏感词高亮",
+                    subtitle = "在编辑器中高亮显示自定义敏感词（每行或逗号分隔）",
+                    icon = Icons.Outlined.Search,
+                    onClick = {
+                        sensitiveDraft = app.prefs.sensitiveWords
+                        showSensitiveDialog = true
+                    },
+                )
+                CardDivider()
                 SettingSwitchRow(
                     title = "复制正文时在段落间加空行",
                     subtitle = "复制正文内容时在段落之间插入空行",
@@ -340,11 +352,42 @@ fun SettingsScreen(app: AppState) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.3.2.6 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
+                    subtitle = "0.3.2.7 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }
         }
+    }
+
+    if (showSensitiveDialog) {
+        AlertDialog(
+            onDismissRequest = { showSensitiveDialog = false },
+            containerColor = colors.card,
+            title = { Text("敏感词高亮") },
+            text = {
+                Column {
+                    Text("每行或逗号分隔一个敏感词，编辑器中命中内容会以暖色底高亮：", fontSize = 12.5.sp, color = colors.secondary)
+                    Spacer(Modifier.height(10.dp))
+                    FlatField(
+                        value = sensitiveDraft,
+                        onValueChange = { sensitiveDraft = it },
+                        placeholder = "例如：测试\n敏感词",
+                        singleLine = false,
+                        modifier = Modifier.heightIn(min = 130.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    app.prefs.sensitiveWords = sensitiveDraft
+                    showSensitiveDialog = false
+                    app.toast("已保存敏感词")
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSensitiveDialog = false }) { Text("取消") }
+            },
+        )
     }
 
     if (showSnippetDialog) {

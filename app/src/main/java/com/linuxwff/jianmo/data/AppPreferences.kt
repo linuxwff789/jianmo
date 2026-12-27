@@ -98,6 +98,14 @@ class AppPreferences(context: Context) {
             prefs.edit().putInt(KEY_DAILY_GOAL, v).apply()
         }
 
+    private var _sensitiveWords by mutableStateOf(prefs.getString(KEY_SENSITIVE_WORDS, "") ?: "")
+    var sensitiveWords: String
+        get() = _sensitiveWords
+        set(v) {
+            _sensitiveWords = v
+            prefs.edit().putString(KEY_SENSITIVE_WORDS, v).apply()
+        }
+
     private var _autoPair by mutableStateOf(prefs.getBoolean(KEY_AUTO_PAIR, true))
     var autoPair: Boolean
         get() = _autoPair
@@ -213,6 +221,7 @@ class AppPreferences(context: Context) {
         private const val KEY_PAPER_STYLE = "paper_style"
         private const val KEY_QUICK_SNIPPETS = "quick_snippets"
         private const val KEY_DAILY_GOAL = "daily_goal"
+        private const val KEY_SENSITIVE_WORDS = "sensitive_words"
         private const val KEY_AUTO_DELETE = "auto_delete_symbols"
         private const val KEY_AUTO_SYNC = "auto_sync"
         private const val KEY_WEBDAV_URL = "webdav_url"
