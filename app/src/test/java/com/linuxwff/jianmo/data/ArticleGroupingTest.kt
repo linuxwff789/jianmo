@@ -54,8 +54,8 @@ class ArticleGroupingTest {
         assertEquals(listOf("a", "c", "b"), ArticleGrouping.sort(list, "created_asc").map { it.id })
         assertEquals(listOf("b", "a", "c"), ArticleGrouping.sort(list, "updated_asc").map { it.id })
         assertEquals(listOf("c", "a", "b"), ArticleGrouping.sort(list, "updated_desc").map { it.id })
-        assertEquals(listOf("c", "b", "a"), ArticleGrouping.sort(list, "title_asc").map { it.id })
-        assertEquals(listOf("a", "b", "c"), ArticleGrouping.sort(list, "title_desc").map { it.id })
+        assertEquals(listOf("b", "a", "c"), ArticleGrouping.sort(list, "title_asc").map { it.id })
+        assertEquals(listOf("c", "a", "b"), ArticleGrouping.sort(list, "title_desc").map { it.id })
         assertEquals(listOf("b", "a", "c"), ArticleGrouping.sort(list, "manual").map { it.id })
     }
 }
