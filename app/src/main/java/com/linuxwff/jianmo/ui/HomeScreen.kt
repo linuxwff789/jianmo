@@ -30,10 +30,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FormatAlignLeft
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
@@ -86,6 +89,7 @@ fun HomeScreen(app: AppState) {
 
     ModalNavigationDrawer(
         drawerState = drawerState,
+        scrimColor = Color.Black.copy(alpha = 0.08f),
         drawerContent = {
             DrawerContent(app, isOpen = drawerState.isOpen) {
                 scope.launch { drawerState.close() }
@@ -154,6 +158,9 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
     var volumeEditMode by remember { mutableStateOf<String?>(null) }
     var volumeNameDraft by remember { mutableStateOf("") }
     var pendingDeleteVolume by remember { mutableStateOf<String?>(null) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var reorderMode by remember { mutableStateOf(false) }
+    var showBooksSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val collapsedVolumes = remember { mutableStateMapOf<String, Boolean>() }
     val summaries = remember { mutableStateMapOf<String, String>() }
@@ -172,16 +179,19 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
         wordCounts.putAll(bodies.mapValues { MarkdownTools.countWords(it.value, app.prefs.wordCountMode) })
     }
 
-    val list = app.visibleArticles.filter { article ->
-        if (query.isBlank()) true
-        else article.title.contains(query, ignoreCase = true) ||
-            summaries[article.id]?.contains(query, ignoreCase = true) == true
-    }
+    val list = ArticleGrouping.sort(
+        app.visibleArticles.filter { article ->
+            if (query.isBlank()) true
+            else article.title.contains(query, ignoreCase = true) ||
+                summaries[article.id]?.contains(query, ignoreCase = true) == true
+        },
+        app.prefs.listSortMode,
+    )
 
     Column(
         modifier = Modifier
             .fillMaxHeight()
-            .fillMaxWidth(0.86f)
+            .fillMaxWidth(0.92f)
             .clip(RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
             .background(colors.card)
             .statusBarsPadding()
@@ -190,7 +200,7 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
+                .padding(start = 20.dp, end = 6.dp, top = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -202,55 +212,95 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                 )
                 Text(text = "简墨", fontSize = 12.sp, color = colors.secondary)
             }
-            RoundButton(
+            IconButton(
                 onClick = { searchOpen = !searchOpen },
-                icon = Icons.Outlined.Search,
-                contentDescription = "搜索",
-                size = 38.dp,
-            )
-            Spacer(Modifier.width(8.dp))
-            RoundButton(
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(Icons.Outlined.Search, contentDescription = "搜索", tint = colors.ink)
+            }
+            IconButton(
                 onClick = {
-                    app.createArticle()
-                    onClose()
+                    if (!reorderMode) {
+                        app.initManualOrder()
+                        app.prefs.listSortMode = "manual"
+                        reorderMode = true
+                    } else {
+                        reorderMode = false
+                    }
                 },
-                icon = Icons.Outlined.Add,
-                contentDescription = "新建文章",
-                size = 38.dp,
-            )
-            Spacer(Modifier.width(8.dp))
-            Box {
-                RoundButton(
-                    onClick = { showMore = true },
-                    icon = Icons.Outlined.MoreVert,
-                    contentDescription = "篇章更多",
-                    size = 38.dp,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.SwapVert,
+                    contentDescription = "修改顺序 / 拖动排序模式",
+                    tint = if (reorderMode) colors.accent else colors.ink,
                 )
+            }
+            Box {
+                IconButton(
+                    onClick = { showSortMenu = true },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.FormatAlignLeft,
+                        contentDescription = "排序规则",
+                        tint = if (app.prefs.listSortMode == "updated_desc") colors.ink else colors.accent,
+                    )
+                }
+                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }, containerColor = colors.card) {
+                    listOf(
+                        "created_desc" to "创建时间新的排前",
+                        "created_asc" to "创建时间新的排后",
+                        "updated_desc" to "修改时间新的排前",
+                        "updated_asc" to "修改时间新的排后",
+                        "title_asc" to "标题升序",
+                        "title_desc" to "标题降序",
+                        "manual" to "手动排序顺序",
+                    ).forEach { (value, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            trailingIcon = {
+                                if (app.prefs.listSortMode == value) Icon(Icons.Outlined.Check, null, tint = colors.accent)
+                            },
+                            onClick = {
+                                app.prefs.listSortMode = value
+                                if (value != "manual") reorderMode = false
+                                showSortMenu = false
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = {
+                            Text(if (app.prefs.listTimeType == "created") "显示时间类型（当前：创建时间）" else "显示时间类型（当前：修改时间）")
+                        },
+                        onClick = {
+                            app.prefs.listTimeType = if (app.prefs.listTimeType == "created") "updated" else "created"
+                            showSortMenu = false
+                        },
+                    )
+                }
+            }
+            Box {
+                IconButton(
+                    onClick = { showMore = true },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(Icons.Outlined.MoreVert, contentDescription = "更多", tint = colors.ink)
+                }
                 DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }, containerColor = colors.card) {
                     DropdownMenuItem(
-                        text = { Text("卷管理") },
+                        text = { Text("新建文章") },
+                        leadingIcon = { Icon(Icons.Outlined.Add, null) },
                         onClick = {
                             showMore = false
-                            showVolumeManager = true
+                            app.createArticle()
+                            onClose()
                         },
                     )
                     DropdownMenuItem(
                         text = { Text("简洁列表模式") },
-                        trailingIcon = {
-                            if (app.prefs.compactList) Icon(Icons.Outlined.Check, null, tint = colors.accent)
-                        },
-                        onClick = {
-                            app.prefs.compactList = !app.prefs.compactList
-                            showMore = false
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("移动当前文章到卷…") },
-                        onClick = {
-                            volumeDraft = app.currentArticle?.volume ?: ""
-                            showMore = false
-                            showVolumeDialog = true
-                        },
+                        trailingIcon = { if (app.prefs.compactList) Icon(Icons.Outlined.Check, null, tint = colors.accent) },
+                        onClick = { app.prefs.compactList = !app.prefs.compactList; showMore = false },
                     )
                     DropdownMenuItem(
                         text = { Text("收起所有卷") },
@@ -258,21 +308,54 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                             list.mapNotNull { it.volume.trim().takeIf { v -> v.isNotEmpty() } }
                                 .distinct()
                                 .forEach { collapsedVolumes[it] = true }
+                            collapsedVolumes.keys.toList().forEach { if (it.isNotEmpty()) collapsedVolumes[it] = true }
                             showMore = false
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("合并成书导出") },
+                        text = { Text("书籍") },
+                        onClick = { showMore = false; showBooksSheet = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("在底部插入卷") },
                         onClick = {
                             showMore = false
-                            showMergeConfirm = true
+                            volumeNameDraft = "新卷"
+                            volumeEditMode = "new"
                         },
                     )
                     DropdownMenuItem(
                         text = { Text("删除所有空文章") },
+                        onClick = { showMore = false; showDeleteEmptyConfirm = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("合并成书导出") },
+                        onClick = { showMore = false; showMergeConfirm = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("自动章节名") },
                         onClick = {
                             showMore = false
-                            showDeleteEmptyConfirm = true
+                            app.autoChapterNames { count ->
+                                app.toast(if (count > 0) "已自动命名 $count 篇文章" else "没有需要自动命名的文章")
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("显示卷文章数") },
+                        trailingIcon = { if (app.prefs.showVolumeCount) Icon(Icons.Outlined.Check, null, tint = colors.accent) },
+                        onClick = { app.prefs.showVolumeCount = !app.prefs.showVolumeCount; showMore = false },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("卷管理") },
+                        onClick = { showMore = false; showVolumeManager = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("移动当前文章到卷…") },
+                        onClick = {
+                            volumeDraft = app.currentArticle?.volume ?: ""
+                            showMore = false
+                            showVolumeDialog = true
                         },
                     )
                 }
@@ -300,9 +383,15 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                         VolumeHeader(
                             volume = group.volume,
                             count = group.articles.size,
+                            showCount = app.prefs.showVolumeCount,
                             collapsed = collapsedVolumes[group.volume] == true,
                             onClick = {
                                 collapsedVolumes[group.volume] = collapsedVolumes[group.volume] != true
+                            },
+                            onAdd = {
+                                app.createArticle()
+                                app.currentId?.let { app.setArticleVolume(it, group.volume) }
+                                onClose()
                             },
                         )
                     }
@@ -314,6 +403,8 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                             summary = summaries[article.id].orEmpty(),
                             wordCount = wordCounts[article.id] ?: 0,
                             compact = app.prefs.compactList,
+                            reorderMode = reorderMode,
+                            showCreatedTime = app.prefs.listTimeType == "created",
                             selected = app.currentId == article.id,
                             onClick = {
                                 app.selectArticle(article.id)
@@ -321,6 +412,8 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
                             },
                             onLongClick = { pendingDelete = article },
                             onDelete = { pendingDelete = article },
+                            onMoveUp = { app.moveManualOrder(article.id, -1) },
+                            onMoveDown = { app.moveManualOrder(article.id, 1) },
                         )
                     }
                 }
@@ -328,24 +421,6 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
             item { Spacer(Modifier.height(16.dp)) }
         }
 
-        if (deleted.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showTrash = true }
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Delete,
-                    contentDescription = null,
-                    tint = colors.secondary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(text = "废纸篓 (${deleted.size})", fontSize = 14.sp, color = colors.secondary)
-            }
-        }
     }
 
     if (showTrash) {
@@ -512,6 +587,73 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
         )
     }
 
+    if (showBooksSheet) {
+        val volumeNames = app.allVolumeNames()
+        AlertDialog(
+            onDismissRequest = { showBooksSheet = false },
+            containerColor = colors.card,
+            title = { Text("书籍") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Row(modifier = Modifier.padding(bottom = 8.dp)) {
+                        TagButton(label = "全部", selected = true, onClick = { showBooksSheet = false })
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showBooksSheet = false; showTrash = true }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("废纸篓", fontSize = 16.sp, color = colors.ink)
+                            Text("找回您删除的文章", fontSize = 12.sp, color = colors.secondary)
+                        }
+                        Text("${deleted.size}", fontSize = 14.sp, color = colors.secondary)
+                    }
+                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.divider))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showBooksSheet = false }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("简墨", fontSize = 16.sp, color = colors.ink)
+                            Text("默认书", fontSize = 12.sp, color = colors.secondary)
+                        }
+                        Text("${app.visibleArticles.size}", fontSize = 14.sp, color = colors.secondary)
+                    }
+                    volumeNames.forEach { vol ->
+                        Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.divider))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showBooksSheet = false }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(vol, fontSize = 15.sp, color = colors.ink)
+                                Text("卷", fontSize = 11.5.sp, color = colors.secondary)
+                            }
+                            Text("${app.visibleArticles.count { it.volume.trim() == vol }}", fontSize = 14.sp, color = colors.secondary)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBooksSheet = false }) { Text("关闭") }
+            },
+        )
+    }
+
     if (showVolumeManager) {
         val names = app.allVolumeNames()
         AlertDialog(
@@ -674,33 +816,40 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
 private fun VolumeHeader(
     volume: String,
     count: Int,
+    showCount: Boolean,
     collapsed: Boolean,
     onClick: () -> Unit,
+    onAdd: () -> Unit,
 ) {
     val colors = LocalAppColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(10.dp))
             .background(colors.chip.copy(alpha = 0.75f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = if (collapsed) Icons.Outlined.KeyboardArrowRight else Icons.Outlined.KeyboardArrowDown,
             contentDescription = if (collapsed) "展开卷" else "收起卷",
             tint = colors.secondary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            text = "$volume ($count)",
-            fontSize = 14.sp,
+            text = if (showCount) "$volume ($count)" else volume,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = colors.ink,
+            modifier = Modifier.weight(1f),
         )
+        IconButton(
+            onClick = onAdd,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(Icons.Outlined.Add, contentDescription = "在卷内新建文章", tint = colors.secondary)
+        }
     }
 }
 
@@ -711,20 +860,22 @@ private fun DrawerItem(
     summary: String,
     wordCount: Int,
     compact: Boolean = false,
+    reorderMode: Boolean = false,
+    showCreatedTime: Boolean = false,
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onDelete: () -> Unit,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {},
 ) {
     val colors = LocalAppColors.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(14.dp))
             .background(if (selected) colors.chip else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 10.dp),
+            .padding(horizontal = 20.dp, vertical = if (compact) 7.dp else 12.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
@@ -749,10 +900,20 @@ private fun DrawerItem(
                 }
                 Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
                 Text(
-                    text = "更新于 ${formatShortDate(article.updatedAt)}, $wordCount 字",
+                    text = (if (showCreatedTime) "创建于 " else "更新于 ") + formatShortDate(if (showCreatedTime) article.createdAt else article.updatedAt) + ", $wordCount 字",
                     fontSize = 11.5.sp,
                     color = colors.secondary.copy(alpha = 0.85f),
                 )
+            }
+            if (reorderMode) {
+                Column {
+                    IconButton(onClick = onMoveUp, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "上移", tint = colors.secondary, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onMoveDown, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "下移", tint = colors.secondary, modifier = Modifier.size(18.dp))
+                    }
+                }
             }
             IconButton(
                 onClick = onDelete,

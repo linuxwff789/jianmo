@@ -57,6 +57,7 @@ class WorkspaceRepository(context: Context) {
                         format = o.optString("format", "text").ifBlank { "text" },
                         locked = o.optBoolean("locked", false),
                         volume = o.optString("volume", ""),
+                        manualOrder = o.optLong("manualOrder", 0L),
                     )
                 )
             }
@@ -83,6 +84,7 @@ class WorkspaceRepository(context: Context) {
                         put("format", a.format)
                         put("locked", a.locked)
                         put("volume", a.volume)
+                        put("manualOrder", a.manualOrder)
                     }
                 )
             }

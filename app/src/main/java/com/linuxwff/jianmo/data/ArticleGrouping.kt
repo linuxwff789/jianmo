@@ -21,8 +21,12 @@ object ArticleGrouping {
     }
 
     fun sort(articles: List<ArticleMeta>, mode: String): List<ArticleMeta> = when (mode) {
-        "created" -> articles.sortedByDescending { it.createdAt }
-        "title" -> articles.sortedBy { it.title.ifBlank { "未命名" }.lowercase() }
+        "created", "created_desc" -> articles.sortedByDescending { it.createdAt }
+        "created_asc" -> articles.sortedBy { it.createdAt }
+        "updated_asc" -> articles.sortedBy { it.updatedAt }
+        "title", "title_asc" -> articles.sortedBy { it.title.ifBlank { "未命名" }.lowercase() }
+        "title_desc" -> articles.sortedByDescending { it.title.ifBlank { "未命名" }.lowercase() }
+        "manual" -> articles.sortedWith(compareByDescending<ArticleMeta> { it.manualOrder }.thenByDescending { it.updatedAt })
         else -> articles.sortedByDescending { it.updatedAt }
     }
 }

@@ -75,6 +75,30 @@ class AppPreferences(context: Context) {
             prefs.edit().putString(KEY_FONT_MODE, v).apply()
         }
 
+    private var _listSortMode by mutableStateOf(prefs.getString(KEY_LIST_SORT_MODE, "updated_desc") ?: "updated_desc")
+    var listSortMode: String
+        get() = _listSortMode
+        set(v) {
+            _listSortMode = v
+            prefs.edit().putString(KEY_LIST_SORT_MODE, v).apply()
+        }
+
+    private var _listTimeType by mutableStateOf(prefs.getString(KEY_LIST_TIME_TYPE, "updated") ?: "updated")
+    var listTimeType: String
+        get() = _listTimeType
+        set(v) {
+            _listTimeType = v
+            prefs.edit().putString(KEY_LIST_TIME_TYPE, v).apply()
+        }
+
+    private var _showVolumeCount by mutableStateOf(prefs.getBoolean(KEY_SHOW_VOLUME_COUNT, true))
+    var showVolumeCount: Boolean
+        get() = _showVolumeCount
+        set(v) {
+            _showVolumeCount = v
+            prefs.edit().putBoolean(KEY_SHOW_VOLUME_COUNT, v).apply()
+        }
+
     private var _imageCornerRadius by mutableIntStateOf(prefs.getInt(KEY_IMAGE_CORNER, 12))
     var imageCornerRadius: Int
         get() = _imageCornerRadius
@@ -241,6 +265,9 @@ class AppPreferences(context: Context) {
         private const val KEY_SENSITIVE_WORDS = "sensitive_words"
         private const val KEY_COMPACT_LIST = "compact_list"
         private const val KEY_IMAGE_CORNER = "image_corner_radius"
+        private const val KEY_LIST_SORT_MODE = "list_sort_mode"
+        private const val KEY_LIST_TIME_TYPE = "list_time_type"
+        private const val KEY_SHOW_VOLUME_COUNT = "show_volume_count"
         private const val KEY_AUTO_DELETE = "auto_delete_symbols"
         private const val KEY_AUTO_SYNC = "auto_sync"
         private const val KEY_WEBDAV_URL = "webdav_url"

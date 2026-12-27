@@ -9,4 +9,5 @@ data class ArticleMeta(
     val format: String = "text",
     val locked: Boolean = false,
     val volume: String = "",
+    val manualOrder: Long = 0L,
 )

@@ -44,4 +44,19 @@ class ArticleGroupingTest {
         assertEquals(listOf("b", "c", "a"), ArticleGrouping.sort(list, "created").map { it.id })
         assertEquals(listOf("b", "a", "c"), ArticleGrouping.sort(list, "title").map { it.id })
     }
+
+    @Test fun explicitSortModesAndManualOrder() {
+        val a = ArticleMeta(id = "a", title = "B", createdAt = 10L, updatedAt = 20L, manualOrder = 2L)
+        val b = ArticleMeta(id = "b", title = "A", createdAt = 30L, updatedAt = 15L, manualOrder = 5L)
+        val c = ArticleMeta(id = "c", title = "", createdAt = 20L, updatedAt = 25L, manualOrder = 1L)
+        val list = listOf(a, b, c)
+        assertEquals(listOf("b", "c", "a"), ArticleGrouping.sort(list, "created_desc").map { it.id })
+        assertEquals(listOf("a", "c", "b"), ArticleGrouping.sort(list, "created_asc").map { it.id })
+        assertEquals(listOf("b", "a", "c"), ArticleGrouping.sort(list, "updated_asc").map { it.id })
+        assertEquals(listOf("c", "a", "b"), ArticleGrouping.sort(list, "updated_desc").map { it.id })
+        assertEquals(listOf("c", "b", "a"), ArticleGrouping.sort(list, "title_asc").map { it.id })
+        assertEquals(listOf("a", "b", "c"), ArticleGrouping.sort(list, "title_desc").map { it.id })
+        assertEquals(listOf("b", "a", "c"), ArticleGrouping.sort(list, "manual").map { it.id })
+    }
+}
 }

@@ -226,6 +226,76 @@ class AppState(context: Context) {
         scheduleAutoSync()
     }
 
+    fun initManualOrder() {
+        val visible = visibleArticles
+        for (i in visible.indices) {
+            val meta = visible[i]
+            val idx = articles.indexOfFirst { it.id == meta.id }
+            if (idx >= 0) {
+                articles[idx] = articles[idx].copy(manualOrder = (visible.size - i).toLong())
+            }
+        }
+        scheduleLibrarySave()
+    }
+
+    fun moveManualOrder(id: String, delta: Int) {
+        val sorted = visibleArticles.sortedWith(
+            compareByDescending<ArticleMeta> { it.manualOrder }.thenByDescending { it.updatedAt }
+        )
+        val idx = sorted.indexOfFirst { it.id == id }
+        val swapIdx = idx + delta
+        if (idx < 0 || swapIdx < 0 || swapIdx >= sorted.size) return
+        val a = sorted[idx]
+        val b = sorted[swapIdx]
+        val ai = articles.indexOfFirst { it.id == a.id }
+        val bi = articles.indexOfFirst { it.id == b.id }
+        if (ai < 0 || bi < 0) return
+        val aOrder = a.manualOrder
+        val bOrder = b.manualOrder
+        val newA = if (aOrder == bOrder) bOrder + delta else bOrder
+        val newB = if (aOrder == bOrder) aOrder - delta else aOrder
+        val fixedA = if (delta < 0) maxOf(aOrder - 1, bOrder - 1) else bOrder
+        // assign unique descending orders based on current sorted positions with swap
+        val orders = sorted.map { it.manualOrder }.toMutableList()
+        if (orders[idx] == orders[swapIdx]) {
+            for (i in orders.indices) orders[i] = (orders.size - i).toLong()
+            val tmp = orders[idx]; orders[idx] = orders[swapIdx]; orders[swapIdx] = tmp
+        } else {
+            val tmp = orders[idx]; orders[idx] = orders[swapIdx]; orders[swapIdx] = tmp
+        }
+        sorted.forEachIndexed { i, meta ->
+            val mi = articles.indexOfFirst { it.id == meta.id }
+            if (mi >= 0) articles[mi] = articles[mi].copy(manualOrder = orders[i])
+        }
+        scheduleLibrarySave()
+    }
+
+    fun autoChapterNames(onDone: (Int) -> Unit = {}) {
+        scope.launch {
+            val targets = visibleArticles.filter { it.title.isBlank() }
+            if (targets.isEmpty()) {
+                onDone(0)
+                return@launch
+            }
+            var count = 0
+            for (meta in targets) {
+                val body = withContext(Dispatchers.IO) { repo.readBody(meta.id) }
+                val first = body.lineSequence()
+                    .map { it.trim().trimStart('#', '>', '-', '*', '+', ' ').trim() }
+                    .firstOrNull { it.isNotEmpty() }
+                if (first != null) {
+                    val idx = articles.indexOfFirst { it.id == meta.id }
+                    if (idx >= 0) {
+                        articles[idx] = articles[idx].copy(title = first.take(20))
+                        count++
+                    }
+                }
+            }
+            if (count > 0) scheduleLibrarySave()
+            onDone(count)
+        }
+    }
+
     fun createVolume(name: String): Boolean {
         val normalized = name.trim()
         if (normalized.isEmpty() || normalized in volumes) return false
