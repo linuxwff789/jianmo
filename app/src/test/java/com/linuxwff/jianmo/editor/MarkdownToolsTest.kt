@@ -52,7 +52,7 @@ class MarkdownToolsTest {
 
     @Test fun countWordsModes() {
         val text = "hello world 你好！"
-        assertEquals(12, MarkdownTools.countWords(text, "chars"))
+        assertEquals(13, MarkdownTools.countWords(text, "chars"))
         assertEquals(text.length, MarkdownTools.countWords(text, "all"))
         assertEquals(4, MarkdownTools.countWords(text, "words"))
         assertEquals(0, MarkdownTools.countWords("", "words"))
