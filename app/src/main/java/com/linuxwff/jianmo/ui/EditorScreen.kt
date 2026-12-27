@@ -85,6 +85,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -98,6 +99,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.AnnotatedString
@@ -153,6 +155,7 @@ fun EditorScreen(
     var editing by remember(articleId) { mutableStateOf(true) }
     var locked by remember(articleId) { mutableStateOf(initialMeta?.locked == true) }
     var sourceSelection by remember(articleId) { mutableStateOf(TextRange(initialBody.length)) }
+    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var showMore by remember { mutableStateOf(false) }
     var showImages by remember { mutableStateOf(false) }
     var imageFiles by remember { mutableStateOf<List<File>>(emptyList()) }
@@ -741,6 +744,7 @@ fun EditorScreen(
                     keepBlankLinesOnPaste = app.prefs.pasteKeepBlankLines,
                     typewriterMode = app.prefs.typewriterMode,
                     selection = sourceSelection,
+                    onLayout = { textLayout = it },
                     onSelectionChange = { sourceSelection = it },
                     )
                 }
@@ -780,16 +784,33 @@ fun EditorScreen(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .pointerInput(cursorMoveMode, format) {
+                        .pointerInput(cursorMoveMode, format, textLayout) {
                             var accX = 0f
                             var accY = 0f
+                            var vx = 0f
+                            var vy = 0f
                             detectDragGestures(
-                                onDragStart = { accX = 0f; accY = 0f },
+                                onDragStart = { _ ->
+                                    accX = 0f; accY = 0f
+                                    val layout = textLayout
+                                    if (format == "text" && layout != null) {
+                                        val off = sourceSelection.min.coerceIn(0, textBody.length)
+                                        val rect = layout.getCursorRect(off)
+                                        vx = rect.left
+                                        vy = rect.center.y
+                                    }
+                                },
                                 onDrag = { change, drag ->
                                     change.consume()
-                                    accX += drag.x
-                                    accY += drag.y
-                                    if (format == "text") {
+                                    val layout = textLayout
+                                    if (format == "text" && layout != null) {
+                                        vx = (vx + drag.x).coerceIn(0f, layout.size.width.toFloat())
+                                        vy = (vy + drag.y).coerceIn(0f, layout.size.height.toFloat())
+                                        val pos = layout.getOffsetForPosition(Offset(vx, vy))
+                                        if (pos != sourceSelection.min) sourceSelection = TextRange(pos)
+                                    } else if (format == "text") {
+                                        accX += drag.x
+                                        accY += drag.y
                                         var pos = sourceSelection.min
                                         while (accX >= stepX) { pos = (pos + 1).coerceAtMost(textBody.length); accX -= stepX }
                                         while (accX <= -stepX) { pos = (pos - 1).coerceAtLeast(0); accX += stepX }
@@ -799,6 +820,8 @@ fun EditorScreen(
                                     } else {
                                         val b = editorState.activeBlock()
                                         if (b != null) {
+                                            accX += drag.x
+                                            accY += drag.y
                                             var pos = editorState.selection.min
                                             while (accX >= stepX) { pos = (pos + 1).coerceAtMost(b.text.length); accX -= stepX }
                                             while (accX <= -stepX) { pos = (pos - 1).coerceAtLeast(0); accX += stepX }
@@ -1624,6 +1647,7 @@ internal fun PlainTextEditor(
     keepBlankLinesOnPaste: Boolean = true,
     typewriterMode: Boolean = false,
     selection: TextRange? = null,
+    onLayout: (TextLayoutResult) -> Unit = {},
     onSelectionChange: (TextRange) -> Unit = {},
 ) {
     val indentFirstLineSp = if (firstLineIndent) fontSize * 2f else 0f
@@ -1720,6 +1744,7 @@ internal fun PlainTextEditor(
             fontFamily = fontFamily,
         ),
         cursorBrush = SolidColor(colors.accent),
+        onTextLayout = { onLayout(it) },
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 420.dp)
