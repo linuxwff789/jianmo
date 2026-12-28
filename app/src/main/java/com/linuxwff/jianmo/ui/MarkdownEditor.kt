@@ -437,11 +437,14 @@ private fun InlineField(
     val bring = remember { BringIntoViewRequester() }
     LaunchedEffect(readOnly, state.activeId) {
         if (!readOnly && state.activeId == block.id) {
-            val sel = state.selection
-            val s0 = sel.min.coerceIn(0, block.text.length)
-            val e0 = sel.max.coerceIn(0, block.text.length)
-            if (tfv.selection != TextRange(s0, e0)) {
-                tfv = tfv.copy(selection = TextRange(s0, e0))
+            snapshotFlow { state.selection }.collect { sel ->
+                if (state.activeId != block.id) return@collect
+                val len = state.activeBlock()?.text?.length ?: 0
+                val s0 = sel.min.coerceIn(0, len)
+                val e0 = sel.max.coerceIn(0, len)
+                if (tfv.selection.min != s0 || tfv.selection.max != e0) {
+                    tfv = tfv.copy(selection = TextRange(s0, e0))
+                }
             }
         }
     }
@@ -502,8 +505,30 @@ private fun InlineField(
                 usingSelection = TextRange(paired.second)
             }
             val newMarks = state.marksAfterEdit(block, usingText)
-            val nl = usingText.indexOf('\n')
-            if (nl >= 0) {
+            val oldNewlines = block.text.count { it == '\n' }
+            val newNewlines = usingText.count { it == '\n' }
+            val insertedNl = if (newNewlines > oldNewlines) {
+                var prefix = 0
+                val minLen = minOf(block.text.length, usingText.length)
+                while (prefix < minLen && block.text[prefix] == usingText[prefix]) prefix++
+                val idx = usingText.indexOf('\n', prefix)
+                if (idx >= 0) idx else usingText.indexOf('\n')
+            } else {
+                -1
+            }
+            val isParagraph = block.kind == BlockKind.PARAGRAPH
+            val blankSepIdx = if (insertedNl >= 0 && isParagraph) {
+                val searchFrom = (insertedNl - 1).coerceAtLeast(0)
+                usingText.indexOf("\n\n", searchFrom)
+            } else {
+                -1
+            }
+            val splitIdx = when {
+                insertedNl < 0 -> -1
+                isParagraph -> blankSepIdx
+                else -> insertedNl
+            }
+            if (splitIdx >= 0) {
                 if (block.text.isBlank() && (block.kind == BlockKind.BULLET || block.kind == BlockKind.ORDERED ||
                         block.kind == BlockKind.TASK || block.kind == BlockKind.QUOTE || block.kind == BlockKind.HEADING)
                 ) {
@@ -515,10 +540,11 @@ private fun InlineField(
                     tfv = TextFieldValue(AnnotatedString(""), selection = TextRange.Zero)
                     return@BasicTextField
                 }
-                val leftText = usingText.substring(0, nl)
-                val rightText = usingText.substring(nl + 1)
-                val leftMarks = clipShiftMarks(newMarks, 0, nl, 0)
-                val rightMarks = clipShiftMarks(newMarks, nl + 1, usingText.length, -(nl + 1))
+                val removeLen = if (isParagraph) 2 else 1
+                val leftText = usingText.substring(0, splitIdx)
+                val rightText = usingText.substring(splitIdx + removeLen)
+                val leftMarks = clipShiftMarks(newMarks, 0, splitIdx, 0)
+                val rightMarks = clipShiftMarks(newMarks, splitIdx + removeLen, usingText.length, -(splitIdx + removeLen))
                 val continuation = when (block.kind) {
                     BlockKind.BULLET -> BlockKind.BULLET
                     BlockKind.ORDERED -> BlockKind.ORDERED
@@ -530,7 +556,7 @@ private fun InlineField(
                 val after = MdBlock(kind = continuation, text = rightText, marks = rightMarks, indent = block.indent)
                 appliedMarks = leftMarks
                 state.replaceAndInsertAfter(block.id, updated, after)
-                tfv = TextFieldValue(buildAnnotated(leftText, leftMarks, colors, indentFirstLineSp, sensitiveWords), selection = TextRange(leftText.length))
+                tfv = TextFieldValue(buildAnnotated(leftText, leftMarks, colors, indentFirstLineSp, sensitiveWords), selection = TextRange(leftText.length.coerceIn(0, leftText.length)))
                 return@BasicTextField
             }
             val updated = block.copy(text = usingText, marks = newMarks)
@@ -557,13 +583,40 @@ private fun InlineField(
                 }
             }
             .onPreviewKeyEvent { ev ->
-                if (ev.type == KeyEventType.KeyDown && ev.key == Key.Backspace &&
-                    state.activeId == block.id && tfv.selection.collapsed && tfv.selection.start == 0
-                ) {
-                    handleBackspace(state, block)
-                    true
-                } else {
-                    false
+                if (ev.type != KeyEventType.KeyDown || readOnly || state.activeId != block.id) {
+                    return@onPreviewKeyEvent false
+                }
+                if (ev.nativeKeyEvent.isShiftPressed) return@onPreviewKeyEvent false
+                val sel = tfv.selection
+                when (ev.key) {
+                    Key.Backspace -> {
+                        if (sel.collapsed && sel.start == 0) {
+                            if (block.text.isNotEmpty()) state.mergeWithPrevious(block.id) else {
+                                handleBackspace(state, block)
+                                true
+                            }
+                        } else false
+                    }
+                    Key.Delete -> {
+                        if (sel.collapsed && sel.start == block.text.length) state.mergeWithNext(block.id) else false
+                    }
+                    Key.DirectionLeft -> {
+                        if (sel.collapsed && sel.start == 0) state.moveCursorHorizontal(-1) else false
+                    }
+                    Key.DirectionRight -> {
+                        if (sel.collapsed && sel.start >= block.text.length) state.moveCursorHorizontal(1) else false
+                    }
+                    Key.DirectionUp -> {
+                        if (sel.collapsed && MarkdownTools.moveCursorVertical(block.text, sel.start, -1) == sel.start) {
+                            state.moveCursorVertical(-1)
+                        } else false
+                    }
+                    Key.DirectionDown -> {
+                        if (sel.collapsed && MarkdownTools.moveCursorVertical(block.text, sel.start, 1) == sel.start) {
+                            state.moveCursorVertical(1)
+                        } else false
+                    }
+                    else -> false
                 }
             },
     )

@@ -857,17 +857,12 @@ fun EditorScreen(
                                         while (accY <= -stepY) { pos = MarkdownTools.moveCursorVertical(textBody, pos, -1); accY += stepY }
                                         if (pos != sourceSelection.min) sourceSelection = TextRange(pos)
                                     } else {
-                                        val b = editorState.activeBlock()
-                                        if (b != null) {
-                                            accX += drag.x
-                                            accY += drag.y
-                                            var pos = editorState.selection.min
-                                            while (accX >= stepX) { pos = (pos + 1).coerceAtMost(b.text.length); accX -= stepX }
-                                            while (accX <= -stepX) { pos = (pos - 1).coerceAtLeast(0); accX += stepX }
-                                            while (accY >= stepY) { pos = MarkdownTools.moveCursorVertical(b.text, pos, 1); accY -= stepY }
-                                            while (accY <= -stepY) { pos = MarkdownTools.moveCursorVertical(b.text, pos, -1); accY += stepY }
-                                            if (pos != editorState.selection.min) editorState.selection = TextRange(pos)
-                                        }
+                                        accX += drag.x
+                                        accY += drag.y
+                                        while (accX >= stepX) { editorState.moveCursorHorizontal(1); accX -= stepX }
+                                        while (accX <= -stepX) { editorState.moveCursorHorizontal(-1); accX += stepX }
+                                        while (accY >= stepY) { editorState.moveCursorVertical(1); accY -= stepY }
+                                        while (accY <= -stepY) { editorState.moveCursorVertical(-1); accY += stepY }
                                     }
                                 },
                             )
@@ -978,29 +973,30 @@ fun EditorScreen(
                                     (sel.min + delta).coerceIn(0, textBody.length)
                                 } else if (delta < 0) sel.min else sel.max
                                 sourceSelection = TextRange(pos)
+                                try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
                             } else {
-                                val b = editorState.activeBlock()
-                                if (b != null) {
-                                    val sel = editorState.selection
-                                    val pos = (sel.max + delta).coerceIn(0, b.text.length)
-                                    editorState.selection = TextRange(pos)
-                                }
+                                editorState.moveCursorHorizontal(delta)
+                                editorState.requestFocusId = editorState.activeId
                             }
-                            try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
                         }
                         "focus_top", "focus_bottom" -> {
                             if (format == "text") {
                                 val pos = if (token == "focus_top") 0 else textBody.length
                                 sourceSelection = TextRange(pos)
                                 scope.launch { textScroll.scrollTo(if (token == "focus_top") 0 else textScroll.maxValue) }
+                                try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
                             } else {
-                                val b = if (token == "focus_top") editorState.blocks.firstOrNull() else editorState.blocks.lastOrNull()
+                                val idx = if (token == "focus_top") 0 else editorState.blocks.lastIndex
+                                val b = editorState.blocks.getOrNull(idx)
                                 if (b != null) {
                                     editorState.activeId = b.id
                                     editorState.selection = TextRange(if (token == "focus_top") 0 else b.text.length)
+                                    editorState.requestFocusId = b.id
+                                    scope.launch {
+                                        try { mdListState.scrollToItem(if (idx == 0) 0 else idx + 1) } catch (_: Throwable) {}
+                                    }
                                 }
                             }
-                            try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
                         }
                         "up_paragraph" -> {
                             if (format == "text") {
@@ -1019,7 +1015,11 @@ fun EditorScreen(
                         "move_cursor" -> {
                             cursorMoveMode = !cursorMoveMode
                             if (cursorMoveMode) {
-                                try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
+                                if (format == "text") {
+                                    try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
+                                } else {
+                                    editorState.requestFocusId = editorState.activeId
+                                }
                             }
                         }
                         "search" -> onOpenDrawer()
@@ -1075,14 +1075,11 @@ fun EditorScreen(
                     (sourceSelection.min + deltaX).coerceIn(0, textBody.length)
                 }
                 sourceSelection = TextRange(pos)
+                try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
             } else {
-                val b = editorState.activeBlock()
-                if (b != null) {
-                    val pos = (editorState.selection.min + deltaX).coerceIn(0, b.text.length)
-                    editorState.selection = TextRange(pos)
-                }
+                if (deltaY != 0) editorState.moveCursorVertical(deltaY) else editorState.moveCursorHorizontal(deltaX)
+                editorState.requestFocusId = editorState.activeId
             }
-            try { bodyFocusRequester.requestFocus() } catch (_: Throwable) {}
         }
         AlertDialog(
             onDismissRequest = { showCursorPad = false },

@@ -228,6 +228,123 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         updateBlock(b.copy(checked = !b.checked), forceUndo = true)
     }
 
+    private fun adjacentTextualIndex(from: Int, step: Int): Int {
+        var i = from + step
+        while (i in blocks.indices) {
+            if (blocks[i].isTextual) return i
+            i += step
+        }
+        return -1
+    }
+
+    fun moveCursorHorizontal(delta: Int): Boolean {
+        val idx = blocks.indexOfFirst { it.id == activeId }
+        if (idx < 0) return false
+        val b = blocks[idx]
+        if (!b.isTextual) return false
+        val sel = selection
+        if (!sel.collapsed) {
+            selection = TextRange((if (delta < 0) sel.min else sel.max).coerceIn(0, b.text.length))
+            return true
+        }
+        val target = sel.min.coerceIn(0, b.text.length) + delta
+        if (target in 0..b.text.length) {
+            selection = TextRange(target)
+            return true
+        }
+        val targetIdx = adjacentTextualIndex(idx, if (delta < 0) -1 else 1)
+        if (targetIdx < 0) return false
+        val tb = blocks[targetIdx]
+        activeId = tb.id
+        requestFocusId = tb.id
+        selection = TextRange(if (delta < 0) tb.text.length else 0)
+        return true
+    }
+
+    fun moveCursorVertical(delta: Int): Boolean {
+        val idx = blocks.indexOfFirst { it.id == activeId }
+        if (idx < 0) return false
+        val b = blocks[idx]
+        if (!b.isTextual) return false
+        val sel = selection
+        if (!sel.collapsed) {
+            selection = TextRange((if (delta < 0) sel.min else sel.max).coerceIn(0, b.text.length))
+            return true
+        }
+        val pos = sel.min.coerceIn(0, b.text.length)
+        val moved = MarkdownTools.moveCursorVertical(b.text, pos, delta)
+        if (moved != pos) {
+            selection = TextRange(moved)
+            return true
+        }
+        val targetIdx = adjacentTextualIndex(idx, if (delta < 0) -1 else 1)
+        if (targetIdx < 0) return false
+        val tb = blocks[targetIdx]
+        val lineStart = if (pos == 0) 0 else b.text.lastIndexOf('\n', (pos - 1).coerceAtLeast(0)).let { if (it < 0) 0 else it + 1 }
+        val col = (pos - lineStart).coerceAtLeast(0)
+        val targetPos = if (delta < 0) {
+            val lastLineStart = tb.text.lastIndexOf('\n') + 1
+            (lastLineStart + col).coerceIn(lastLineStart, tb.text.length)
+        } else {
+            val firstLineEnd = tb.text.indexOf('\n').let { if (it < 0) tb.text.length else it }
+            col.coerceIn(0, firstLineEnd)
+        }
+        activeId = tb.id
+        requestFocusId = tb.id
+        selection = TextRange(targetPos)
+        return true
+    }
+
+    fun mergeWithPrevious(blockId: String): Boolean {
+        val idx = blocks.indexOfFirst { it.id == blockId }
+        if (idx <= 0) return false
+        val cur = blocks[idx]
+        val prev = blocks[idx - 1]
+        if (!cur.isTextual || !prev.isTextual) return false
+        val offset = prev.text.length
+        val mergedLen = offset + cur.text.length
+        val shifted = cur.marks.map { m ->
+            m.copy(
+                start = (m.start + offset).coerceIn(0, mergedLen),
+                end = (m.end + offset).coerceIn(0, mergedLen),
+            )
+        }
+        pushUndo(null, true)
+        blocks[idx - 1] = prev.copy(text = prev.text + cur.text, marks = mergeMarks(prev.marks + shifted))
+        blocks.removeAt(idx)
+        if (tableCursor?.blockId == blockId) tableCursor = null
+        version++
+        activeId = prev.id
+        selection = TextRange(offset.coerceIn(0, blocks[idx - 1].text.length))
+        requestFocusId = prev.id
+        return true
+    }
+
+    fun mergeWithNext(blockId: String): Boolean {
+        val idx = blocks.indexOfFirst { it.id == blockId }
+        if (idx < 0 || idx + 1 >= blocks.size) return false
+        val cur = blocks[idx]
+        val next = blocks[idx + 1]
+        if (!cur.isTextual || !next.isTextual) return false
+        val offset = cur.text.length
+        val mergedLen = offset + next.text.length
+        val shifted = next.marks.map { m ->
+            m.copy(
+                start = (m.start + offset).coerceIn(0, mergedLen),
+                end = (m.end + offset).coerceIn(0, mergedLen),
+            )
+        }
+        pushUndo(null, true)
+        blocks[idx] = cur.copy(text = cur.text + next.text, marks = mergeMarks(cur.marks + shifted))
+        blocks.removeAt(idx + 1)
+        if (tableCursor?.blockId == next.id) tableCursor = null
+        version++
+        activeId = cur.id
+        selection = TextRange(offset.coerceIn(0, blocks[idx].text.length))
+        requestFocusId = cur.id
+        return true
+    }
+
     private fun selectionRange(block: MdBlock): IntRange? {
         val s = selection.min.coerceIn(0, block.text.length)
         val e = selection.max.coerceIn(0, block.text.length)
