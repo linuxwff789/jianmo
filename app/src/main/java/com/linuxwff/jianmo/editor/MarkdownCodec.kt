@@ -403,7 +403,22 @@ fun parseMarkdown(md: String): MutableList<MdBlock> {
         i++
     }
     flushPara()
-    return out
+    val merged = ArrayList<MdBlock>(out.size)
+    for (b in out) {
+        val last = merged.lastOrNull()
+        if (b.kind == BlockKind.PARAGRAPH && last?.kind == BlockKind.PARAGRAPH) {
+            val sep = "\n\n"
+            val offset = last.text.length + sep.length
+            val shifted = b.marks.map { it.copy(start = it.start + offset, end = it.end + offset) }
+            merged[merged.size - 1] = last.copy(
+                text = last.text + sep + b.text,
+                marks = mergeMarks(last.marks + shifted),
+            )
+        } else {
+            merged.add(b)
+        }
+    }
+    return merged
 }
 
 private val BLOCK_START_PATTERN = Regex("^(#{1,6}\\s|>|[-*+]\\s|\\d+\\.\\s|---|\\*\\*\\*|___|```|\\$\\$|!\\[)")

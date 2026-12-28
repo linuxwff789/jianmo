@@ -516,18 +516,7 @@ private fun InlineField(
             } else {
                 -1
             }
-            val isParagraph = block.kind == BlockKind.PARAGRAPH
-            val blankSepIdx = if (insertedNl >= 0 && isParagraph) {
-                val searchFrom = (insertedNl - 1).coerceAtLeast(0)
-                usingText.indexOf("\n\n", searchFrom)
-            } else {
-                -1
-            }
-            val splitIdx = when {
-                insertedNl < 0 -> -1
-                isParagraph -> blankSepIdx
-                else -> insertedNl
-            }
+            val splitIdx = if (insertedNl >= 0 && block.kind != BlockKind.PARAGRAPH) insertedNl else -1
             if (splitIdx >= 0) {
                 if (block.text.isBlank() && (block.kind == BlockKind.BULLET || block.kind == BlockKind.ORDERED ||
                         block.kind == BlockKind.TASK || block.kind == BlockKind.QUOTE || block.kind == BlockKind.HEADING)
@@ -540,11 +529,10 @@ private fun InlineField(
                     tfv = TextFieldValue(AnnotatedString(""), selection = TextRange.Zero)
                     return@BasicTextField
                 }
-                val removeLen = if (isParagraph) 2 else 1
                 val leftText = usingText.substring(0, splitIdx)
-                val rightText = usingText.substring(splitIdx + removeLen)
+                val rightText = usingText.substring(splitIdx + 1)
                 val leftMarks = clipShiftMarks(newMarks, 0, splitIdx, 0)
-                val rightMarks = clipShiftMarks(newMarks, splitIdx + removeLen, usingText.length, -(splitIdx + removeLen))
+                val rightMarks = clipShiftMarks(newMarks, splitIdx + 1, usingText.length, -(splitIdx + 1))
                 val continuation = when (block.kind) {
                     BlockKind.BULLET -> BlockKind.BULLET
                     BlockKind.ORDERED -> BlockKind.ORDERED

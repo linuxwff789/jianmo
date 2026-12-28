@@ -202,25 +202,66 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         if (prev != null && prev.isTextual) requestFocusId = prev.id
     }
 
+    private fun applyBlockKind(b: MdBlock, kind: BlockKind, level: Int = 1): MdBlock = when (kind) {
+        BlockKind.HEADING -> b.copy(kind = BlockKind.HEADING, level = level.coerceIn(1, 6), indent = 0, checked = false)
+        BlockKind.BULLET, BlockKind.ORDERED, BlockKind.TASK, BlockKind.QUOTE -> {
+            if (b.kind == kind && (kind == BlockKind.BULLET || kind == BlockKind.ORDERED || kind == BlockKind.TASK || kind == BlockKind.QUOTE)) {
+                b.copy(kind = BlockKind.PARAGRAPH, indent = 0, checked = false)
+            } else {
+                b.copy(kind = kind, indent = b.indent, checked = false)
+            }
+        }
+        BlockKind.CODE -> b.copy(kind = BlockKind.CODE, marks = emptyList())
+        BlockKind.PARAGRAPH -> b.copy(kind = BlockKind.PARAGRAPH, indent = 0, checked = false)
+        else -> b
+    }
+
     fun setBlockKind(kind: BlockKind, level: Int = 1) {
         val b = activeBlock() ?: return
-        val new = when (kind) {
-            BlockKind.HEADING -> b.copy(kind = BlockKind.HEADING, level = level.coerceIn(1, 6), indent = 0, checked = false)
-            BlockKind.BULLET, BlockKind.ORDERED, BlockKind.TASK, BlockKind.QUOTE -> {
-                if (b.kind == kind && (kind == BlockKind.BULLET || kind == BlockKind.ORDERED || kind == BlockKind.TASK || kind == BlockKind.QUOTE)) {
-                    b.copy(kind = BlockKind.PARAGRAPH, indent = 0, checked = false)
-                } else {
-                    b.copy(kind = kind, indent = b.indent, checked = false)
-                }
-            }
-            BlockKind.CODE -> b.copy(kind = BlockKind.CODE, marks = emptyList())
-            BlockKind.PARAGRAPH -> b.copy(kind = BlockKind.PARAGRAPH, indent = 0, checked = false)
-            else -> b
+        if (b.kind == BlockKind.PARAGRAPH && kind != BlockKind.PARAGRAPH && b.text.contains("\n\n")) {
+            splitParagraphAndSetKind(b, kind, level)
+            return
         }
+        val new = applyBlockKind(b, kind, level)
         if (new != b) {
             updateBlock(new, forceUndo = true)
             requestFocusId = b.id
         }
+    }
+
+    private fun splitParagraphAndSetKind(b: MdBlock, kind: BlockKind, level: Int) {
+        val text = b.text
+        val caret = selection.min.coerceIn(0, text.length)
+        val prevSep = if (caret > 0) text.lastIndexOf("\n\n", caret - 1) else -1
+        val start = if (prevSep >= 0 && prevSep + 2 <= caret) prevSep + 2 else 0
+        val nextSep = text.indexOf("\n\n", caret)
+        val end = if (nextSep >= 0) nextSep else text.length
+        if (start > end) return
+        val prefixEnd = if (start >= 2) start - 2 else 0
+        val prefixText = if (start >= 2) text.substring(0, prefixEnd) else ""
+        val curText = text.substring(start, end)
+        val suffixStart = if (end + 2 <= text.length) end + 2 else text.length
+        val suffixText = if (end + 2 <= text.length) text.substring(suffixStart) else ""
+        val prefixMarks = if (prefixText.isNotEmpty()) clipShiftMarks(b.marks, 0, prefixEnd, 0) else emptyList()
+        val curMarks = if (curText.isNotEmpty()) clipShiftMarks(b.marks, start, end, -start) else emptyList()
+        val suffixMarks = if (suffixText.isNotEmpty()) clipShiftMarks(b.marks, suffixStart, text.length, -suffixStart) else emptyList()
+        val currentBase = b.copy(text = curText, marks = curMarks, kind = BlockKind.PARAGRAPH, level = 1, indent = 0, checked = false)
+        val current = applyBlockKind(currentBase, kind, level)
+        val idx = blocks.indexOfFirst { it.id == b.id }
+        if (idx < 0) return
+        pushUndo(null, true)
+        val replacements = ArrayList<MdBlock>(3)
+        if (prefixText.isNotEmpty()) replacements.add(MdBlock(kind = BlockKind.PARAGRAPH, text = prefixText, marks = prefixMarks))
+        replacements.add(current)
+        if (suffixText.isNotEmpty()) replacements.add(MdBlock(kind = BlockKind.PARAGRAPH, text = suffixText, marks = suffixMarks))
+        blocks.removeAt(idx)
+        replacements.forEachIndexed { offset, item -> blocks.add(idx + offset, item) }
+        if (tableCursor?.blockId == b.id) tableCursor = null
+        version++
+        activeId = current.id
+        selection = TextRange((caret - start).coerceIn(0, current.text.length))
+        requestFocusId = current.id
+        pendingStyle = PendingStyle()
     }
 
     fun toggleTaskChecked(id: String) {

@@ -91,6 +91,21 @@ class MarkdownToolsTest {
         assertEquals(source, MarkdownCodecRoundTripTestHelpers.roundTrip(once))
     }
 
+    @Test fun markdownBlankSeparatedParagraphsStayOneEditableBlock() {
+        val source = "第一段\n\n第二段\n\n第三段"
+        val blocks = parseMarkdown(source)
+        assertEquals(1, blocks.size)
+        assertEquals(BlockKind.PARAGRAPH, blocks[0].kind)
+        assertEquals(source, blocks[0].text)
+        assertEquals(source, MarkdownCodecRoundTripTestHelpers.roundTrip(source))
+        val withHeading = "# 标题\n\n第一段\n\n第二段"
+        val hblocks = parseMarkdown(withHeading)
+        assertEquals(2, hblocks.size)
+        assertEquals(BlockKind.HEADING, hblocks[0].kind)
+        assertEquals("第一段\n\n第二段", hblocks[1].text)
+        assertEquals(withHeading, MarkdownCodecRoundTripTestHelpers.roundTrip(withHeading))
+    }
+
     @Test fun parseQuickSnippetsLines() {
         assertEquals(listOf("草稿", "——简墨", "第二条"), MarkdownTools.parseQuickSnippets(" 草稿 \n\n——简墨\n第二条\n草稿"))
         assertEquals(emptyList<String>(), MarkdownTools.parseQuickSnippets(" \n \n"))
