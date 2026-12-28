@@ -167,18 +167,47 @@ private fun DrawerContent(app: AppState, isOpen: Boolean, onClose: () -> Unit) {
     val collapsedVolumes = remember { mutableStateMapOf<String, Boolean>() }
     val summaries = remember { mutableStateMapOf<String, String>() }
     val wordCounts = remember { mutableStateMapOf<String, Int>() }
+    val summaryCache = remember { mutableMapOf<String, Pair<Long, String>>() }
+    val countCache = remember { mutableMapOf<String, Pair<Long, Int>>() }
+    var cacheEpoch by remember { mutableStateOf(app.syncEpoch) }
     val deleted = app.articles.filter { it.deleted }.sortedByDescending { it.updatedAt }
+    val wordCountMode = app.prefs.wordCountMode
+    var cacheWordMode by remember { mutableStateOf(wordCountMode) }
 
-    LaunchedEffect(isOpen, app.articles.size, app.syncEpoch) {
+    LaunchedEffect(isOpen, app.articles.size, app.syncEpoch, wordCountMode) {
         if (!isOpen) return@LaunchedEffect
         val snapshot = app.visibleArticles
-        val bodies = withContext(Dispatchers.IO) {
-            snapshot.associate { it.id to app.repo.readBody(it.id) }
+        if (cacheEpoch != app.syncEpoch) {
+            summaryCache.clear()
+            countCache.clear()
+            cacheEpoch = app.syncEpoch
         }
+        if (cacheWordMode != wordCountMode) {
+            countCache.clear()
+            cacheWordMode = wordCountMode
+        }
+        val stale = snapshot.filter { meta ->
+            summaryCache[meta.id]?.first != meta.updatedAt || countCache[meta.id]?.first != meta.updatedAt
+        }
+        val computed = withContext(Dispatchers.IO) {
+            stale.map { meta ->
+                val body = app.repo.readBody(meta.id)
+                Triple(meta.id, makeSummary(body), MarkdownTools.countWords(body, wordCountMode))
+            }
+        }
+        val byId = snapshot.associateBy { it.id }
+        for ((id, summary, count) in computed) {
+            val stamp = byId[id]?.updatedAt ?: 0L
+            summaryCache[id] = stamp to summary
+            countCache[id] = stamp to count
+        }
+        val ids = byId.keys
+        summaryCache.keys.retainAll(ids)
+        countCache.keys.retainAll(ids)
         summaries.clear()
-        summaries.putAll(bodies.mapValues { makeSummary(it.value) })
+        summaries.putAll(snapshot.associate { it.id to (summaryCache[it.id]?.second ?: "") })
         wordCounts.clear()
-        wordCounts.putAll(bodies.mapValues { MarkdownTools.countWords(it.value, app.prefs.wordCountMode) })
+        wordCounts.putAll(snapshot.associate { it.id to (countCache[it.id]?.second ?: 0) })
     }
 
     val list = ArticleGrouping.sort(
@@ -990,22 +1019,34 @@ private fun DrawerItem(
     }
 }
 
+private val shortDateFormat = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+}
+
 private fun formatShortDate(ts: Long): String =
-    SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(ts))
+    shortDateFormat.get()!!.format(Date(ts))
+
+private val SUMMARY_HEADING_RE = Regex("^#{1,6}\\s*")
+private val SUMMARY_QUOTE_RE = Regex("^>\\s?")
+private val SUMMARY_TASK_RE = Regex("^[-*+]\\s+\\[[ xX]]\\s+")
+private val SUMMARY_BULLET_RE = Regex("^[-*+]\\s+")
+private val SUMMARY_ORDERED_RE = Regex("^\\d+\\.\\s+")
+private val SUMMARY_IMAGE_RE = Regex("!\\[[^\\]]*\\]\\([^)]*\\)")
+private val SUMMARY_LINK_RE = Regex("\\[([^\\]]*)\\]\\([^)]*\\)")
 
 private fun makeSummary(markdown: String): String {
     val sb = StringBuilder()
-    for (raw in markdown.lines()) {
+    for (raw in markdown.lineSequence()) {
         var line = raw.trim()
         if (line.isEmpty()) continue
         if (line.startsWith("```")) continue
-        line = line.replace(Regex("^#{1,6}\\s*"), "")
-        line = line.replace(Regex("^>\\s?"), "")
-        line = line.replace(Regex("^[-*+]\\s+\\[[ xX]]\\s+"), "")
-        line = line.replace(Regex("^[-*+]\\s+"), "")
-        line = line.replace(Regex("^\\d+\\.\\s+"), "")
-        line = line.replace(Regex("!\\[[^\\]]*\\]\\([^)]*\\)"), "")
-        line = line.replace(Regex("\\[([^\\]]*)\\]\\([^)]*\\)")) { it.groupValues[1] }
+        line = SUMMARY_HEADING_RE.replace(line, "")
+        line = SUMMARY_QUOTE_RE.replace(line, "")
+        line = SUMMARY_TASK_RE.replace(line, "")
+        line = SUMMARY_BULLET_RE.replace(line, "")
+        line = SUMMARY_ORDERED_RE.replace(line, "")
+        line = SUMMARY_IMAGE_RE.replace(line, "")
+        line = SUMMARY_LINK_RE.replace(line) { it.groupValues[1] }
         line = line.replace("**", "").replace("~~", "").replace("`", "").replace("\\", "")
         if (line.isNotBlank()) sb.append(line).append(' ')
         if (sb.length > 100) break

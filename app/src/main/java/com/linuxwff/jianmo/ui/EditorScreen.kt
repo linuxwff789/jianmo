@@ -69,6 +69,8 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -132,6 +134,8 @@ import com.linuxwff.jianmo.editor.MdBlock
 import com.linuxwff.jianmo.editor.WritingStats
 import com.linuxwff.jianmo.export.ArticleExporter
 import com.linuxwff.jianmo.editor.parseMarkdown
+import com.linuxwff.jianmo.editor.blocksPlainText
+import com.linuxwff.jianmo.editor.serializeMarkdown
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -146,6 +150,9 @@ fun EditorScreen(
     onOpenDrawer: () -> Unit,
 ) {
     val colors = LocalAppColors.current
+    val sensitiveWords = remember(app.prefs.sensitiveWords) {
+        SensitiveWords.parse(app.prefs.sensitiveWords)
+    }
     EditorWindowChrome(app.prefs.hideStatusBar)
     val initialMeta = remember(articleId) { app.articles.firstOrNull { it.id == articleId } }
     val initialBody = remember(articleId) { app.repo.readBody(articleId) }
@@ -210,7 +217,7 @@ fun EditorScreen(
     LaunchedEffect(app.secondEditorMode) {
         if (app.secondEditorMode && app.secondHintPending) {
             app.secondHintPending = false
-            showSecondHint = true
+            if (app.prefs.showSecondEditorHint) showSecondHint = true
         }
     }
     var showCursorPad by remember { mutableStateOf(false) }
@@ -254,6 +261,18 @@ fun EditorScreen(
 
     fun currentSource(): String =
         if (latestFormat.value == "text") latestText.value else latestEditor.value.toMarkdown()
+
+    fun currentPlainTextNow(): String =
+        if (format == "text") textBody else editorState.plainText()
+
+    suspend fun snapshotSource(): String {
+        val isText = latestFormat.value == "text"
+        val text = if (isText) latestText.value else null
+        val blocks = if (isText) null else latestEditor.value.blocks.toList()
+        return withContext(Dispatchers.Default) {
+            if (text != null) text else serializeMarkdown(blocks!!)
+        }
+    }
 
     fun undoText() {
         if (textUndo.isEmpty()) return
@@ -354,7 +373,8 @@ fun EditorScreen(
             if (latestFormat.value == "text") latestText.value else latestEditor.value.version
         }.collectLatest {
             delay(220)
-            withContext(Dispatchers.IO) { app.repo.writeCache(articleId, currentSource()) }
+            val src = snapshotSource()
+            withContext(Dispatchers.IO) { app.repo.writeCache(articleId, src) }
         }
     }
 
@@ -363,7 +383,7 @@ fun EditorScreen(
             if (latestFormat.value == "text") latestText.value else latestEditor.value.version
         }.collectLatest {
             delay(700)
-            val src = currentSource()
+            val src = snapshotSource()
             if (src != baselineRef[0]) {
                 baselineRef[0] = src
                 app.saveBody(articleId, src)
@@ -442,8 +462,17 @@ fun EditorScreen(
         }
     }
     val canEdit = editing && !locked
-    val currentPlainText = if (format == "text") textBody else editorState.plainText()
-    val wordCount = MarkdownTools.countWords(currentPlainText, app.prefs.wordCountMode)
+    var wordCount by remember(articleId) { mutableIntStateOf(0) }
+    val wordCountMode = app.prefs.wordCountMode
+    LaunchedEffect(articleId, format, textBody, editorState.version, wordCountMode) {
+        val plain = if (format == "text") textBody else null
+        val blocks = if (plain == null) editorState.blocks.toList() else null
+        delay(120)
+        val count = withContext(Dispatchers.Default) {
+            MarkdownTools.countWords(plain ?: blocksPlainText(blocks!!), wordCountMode)
+        }
+        wordCount = count
+    }
     val imeVisible = app.imeVisible
     LaunchedEffect(imeVisible) {
         if (imeVisible) topBarHidden = false
@@ -569,7 +598,7 @@ fun EditorScreen(
                         onClick = {
                             showMore = false
                             val t = title
-                            val body = currentPlainText
+                            val body = currentPlainTextNow()
                             scope.launch {
                                 val name = withContext(Dispatchers.IO) {
                                     ArticleExporter.exportPdf(app.appContext, t, body)
@@ -727,7 +756,7 @@ fun EditorScreen(
                     firstLineIndent = app.prefs.firstLineIndent,
                     autoPair = app.prefs.autoPair,
                     autoDeleteSymbols = app.prefs.autoDeleteSymbols,
-                    sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
+                    sensitiveWords = sensitiveWords,
                     focusRequester = bodyFocusRequester,
                     autoBlankLineOnNewline = app.prefs.autoBlankLineOnNewline,
                     keepBlankLinesOnPaste = app.prefs.pasteKeepBlankLines,
@@ -761,7 +790,7 @@ fun EditorScreen(
                     firstLineIndent = app.prefs.firstLineIndent,
                     autoPair = app.prefs.autoPair,
                     autoDeleteSymbols = app.prefs.autoDeleteSymbols,
-                    sensitiveWords = SensitiveWords.parse(app.prefs.sensitiveWords),
+                    sensitiveWords = sensitiveWords,
                     imageCornerRadius = app.prefs.imageCornerRadius,
                     header = { titleField() },
                     listState = mdListState,
@@ -873,10 +902,14 @@ fun EditorScreen(
         }
 
         if (app.prefs.quickInputBar && canEdit && imeVisible) {
-            val bars = QuickBarConfig.parse(app.prefs.quickBarConfig)
-                .withIndex().filter { it.value.isNotEmpty() }
-                .map { it.index to it.value }
-            val customSnippets = MarkdownTools.parseQuickSnippets(app.prefs.quickSnippets)
+            val bars = remember(app.prefs.quickBarConfig) {
+                QuickBarConfig.parse(app.prefs.quickBarConfig)
+                    .withIndex().filter { it.value.isNotEmpty() }
+                    .map { it.index to it.value }
+            }
+            val customSnippets = remember(app.prefs.quickSnippets) {
+                MarkdownTools.parseQuickSnippets(app.prefs.quickSnippets)
+            }
             QuickInputBar(
                 bars = bars,
                 customSnippets = customSnippets,
@@ -910,7 +943,7 @@ fun EditorScreen(
                     when (token) {
                         "undo" -> if (format == "text") undoText() else editorState.undo()
                         "redo" -> if (format == "text") redoText() else editorState.redo()
-                        "copy" -> app.copyBodyText(currentPlainText)
+                        "copy" -> app.copyBodyText(currentPlainTextNow())
                         "format" -> {
                             val formatted = MarkdownTools.formatLayout(currentSource())
                             if (formatted != currentSource()) {
@@ -1106,13 +1139,33 @@ fun EditorScreen(
     }
 
     if (showSecondHint) {
+        var dontShowAgain by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showSecondHint = false },
             containerColor = colors.card,
             title = { Text("第二编辑器") },
-            text = { Text("您正处在第二编辑器中，它的顶部图标和第一编辑器是位置相反的。如果您希望回到第一编辑器，可以在菜单中切换，或返回第一编辑器。") },
+            text = {
+                Column {
+                    Text("您正处在第二编辑器中，它的顶部图标和第一编辑器是位置相反的。如果您希望回到第一编辑器，可以在菜单中切换，或返回第一编辑器。")
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { dontShowAgain = !dontShowAgain },
+                    ) {
+                        Checkbox(
+                            checked = dontShowAgain,
+                            onCheckedChange = { dontShowAgain = it },
+                            colors = CheckboxDefaults.colors(checkedColor = colors.accent),
+                        )
+                        Text("不再显示", fontSize = 13.sp, color = colors.ink)
+                    }
+                }
+            },
             confirmButton = {
-                TextButton(onClick = { showSecondHint = false }) { Text("我知道了") }
+                TextButton(onClick = {
+                    if (dontShowAgain) app.prefs.showSecondEditorHint = false
+                    showSecondHint = false
+                }) { Text("我知道了") }
             },
         )
     }
@@ -1706,17 +1759,29 @@ internal fun PlainTextEditor(
             tfv = tfv.copy(selection = TextRange(s, e))
         }
     }
-    LaunchedEffect(text, indentFirstLineSp, sensitiveWords, typewriterMode, tfv.selection.start) {
-        val ann = buildPlain(text, tfv.selection.start)
-        if (tfv.text != text || tfv.annotatedString != ann) {
+    LaunchedEffect(text) {
+        if (tfv.text != text) {
+            val ann = buildPlain(text, tfv.selection.start)
             val s = tfv.selection.start.coerceIn(0, text.length)
             val e = tfv.selection.end.coerceIn(0, text.length)
             tfv = tfv.copy(annotatedString = ann, selection = TextRange(s, e))
         }
     }
+    LaunchedEffect(indentFirstLineSp, sensitiveWords, typewriterMode) {
+        val ann = buildPlain(text, tfv.selection.start)
+        if (tfv.annotatedString != ann) tfv = tfv.copy(annotatedString = ann)
+    }
+    LaunchedEffect(typewriterMode, tfv.selection.start) {
+        if (typewriterMode) {
+            val ann = buildPlain(text, tfv.selection.start)
+            if (tfv.annotatedString != ann) tfv = tfv.copy(annotatedString = ann)
+        }
+    }
     if (readOnly && onRequestEdit != null) {
         var previewLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
-        val previewAnn = buildPlain(text, text.length)
+        val previewAnn = remember(text, indentFirstLineSp, sensitiveWords, typewriterMode, colors) {
+            buildPlain(text, text.length)
+        }
         Text(
             text = previewAnn,
             style = TextStyle(

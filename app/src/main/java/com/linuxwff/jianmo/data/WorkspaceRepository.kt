@@ -156,7 +156,7 @@ class WorkspaceRepository(context: Context) {
             if (markdown.isBlank()) return
             val dir = File(historyDir, id).also { it.mkdirs() }
             val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".md") }
-                ?.sortedBy { it.name } ?: emptyList()
+                ?.sortedBy { it.name }?.toMutableList() ?: mutableListOf()
             val latest = files.lastOrNull()
             val now = System.currentTimeMillis()
             if (latest != null && latest.readText(Charsets.UTF_8) == markdown) return
@@ -166,11 +166,11 @@ class WorkspaceRepository(context: Context) {
                 ts++
                 target = File(dir, "$ts.md")
             }
-            atomicWriteText(target, markdown)
-            val all = dir.listFiles { f -> f.isFile && f.name.endsWith(".md") }
-                ?.sortedBy { it.name } ?: return
-            if (all.size > 30) {
-                all.take(all.size - 30).forEach { it.delete() }
+            atomicWriteText(target, markdown, sync = false)
+            files.add(target)
+            files.sortBy { it.name }
+            if (files.size > 30) {
+                files.take(files.size - 30).forEach { it.delete() }
             }
         } catch (_: Throwable) {
         }
@@ -287,7 +287,7 @@ class WorkspaceRepository(context: Context) {
     fun writeCache(id: String, text: String) {
         try {
             cacheDir.mkdirs()
-            atomicWriteText(File(cacheDir, "$id.md"), text)
+            atomicWriteText(File(cacheDir, "$id.md"), text, sync = false)
         } catch (_: Throwable) {}
     }
 
@@ -306,32 +306,44 @@ class WorkspaceRepository(context: Context) {
         try { File(cacheDir, "$id.md").delete() } catch (_: Throwable) {}
     }
 
-    fun loadStats(): Map<String, Int> {
+    private val statsLock = Any()
+    private var statsCache: MutableMap<String, Int>? = null
+
+    private fun loadStatsInternal(): MutableMap<String, Int> {
+        statsCache?.let { return it }
         val map = mutableMapOf<String, Int>()
         try {
-            if (!statsFile.exists()) return map
-            val root = JSONObject(statsFile.readText(Charsets.UTF_8))
-            val keys = root.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                val v = root.optInt(k, 0)
-                if (v > 0) map[k] = v
+            if (statsFile.exists()) {
+                val root = JSONObject(statsFile.readText(Charsets.UTF_8))
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = root.optInt(k, 0)
+                    if (v > 0) map[k] = v
+                }
             }
         } catch (_: Throwable) {
         }
+        statsCache = map
         return map
+    }
+
+    fun loadStats(): Map<String, Int> = synchronized(statsLock) {
+        loadStatsInternal().toMap()
     }
 
     fun addWritingStat(delta: Int, timestamp: Long = System.currentTimeMillis()) {
         if (delta <= 0) return
-        try {
-            val map = loadStats().toMutableMap()
-            val key = WritingStats.dateKey(timestamp)
-            map[key] = (map[key] ?: 0) + delta
-            val root = JSONObject()
-            for ((k, v) in map) root.put(k, v)
-            atomicWriteText(statsFile, root.toString(2))
-        } catch (_: Throwable) {
+        synchronized(statsLock) {
+            try {
+                val map = loadStatsInternal()
+                val key = WritingStats.dateKey(timestamp)
+                map[key] = (map[key] ?: 0) + delta
+                val root = JSONObject()
+                for ((k, v) in map) root.put(k, v)
+                atomicWriteText(statsFile, root.toString(2))
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -395,6 +407,7 @@ class WorkspaceRepository(context: Context) {
             historyDir.deleteRecursively(); historyDir.mkdirs()
             libraryFile.delete()
             statsFile.delete()
+            synchronized(statsLock) { statsCache = null }
             volumesFile.delete()
             syncBaseFile.delete()
             val rootPath = baseDir.canonicalPath + File.separator
@@ -563,14 +576,14 @@ class WorkspaceRepository(context: Context) {
         }
     }
 
-    private fun atomicWriteText(target: File, text: String) {
+    private fun atomicWriteText(target: File, text: String, sync: Boolean = true) {
         try {
             target.parentFile?.mkdirs()
             val tmp = File(target.parentFile, target.name + ".tmp")
             FileOutputStream(tmp).use { out ->
                 out.write(text.toByteArray(Charsets.UTF_8))
                 out.flush()
-                try {
+                if (sync) try {
                     out.fd.sync()
                 } catch (_: Throwable) {
                 }

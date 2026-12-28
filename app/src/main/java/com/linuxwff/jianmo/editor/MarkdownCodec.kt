@@ -6,6 +6,9 @@ enum class BlockKind {
     PARAGRAPH, HEADING, BULLET, ORDERED, TASK, QUOTE, CODE, DIVIDER, IMAGE, TABLE, FORMULA
 }
 
+private fun MdBlock.isListKind(): Boolean =
+    kind == BlockKind.BULLET || kind == BlockKind.ORDERED || kind == BlockKind.TASK
+
 data class Mark(
     val start: Int,
     val end: Int,
@@ -48,6 +51,14 @@ private const val FLAG_BOLD = 1
 private const val FLAG_ITALIC = 2
 private const val FLAG_STRIKE = 4
 private const val FLAG_CODE = 8
+
+private val TABLE_SEPARATOR_RE = Regex("^\\s*\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?\\s*$")
+private val HEADING_RE = Regex("^(#{1,6})\\s+(.*)$")
+private val TASK_RE = Regex("^([ \\t]*)[-*+]\\s+\\[([ xX])\\]\\s+(.*)$")
+private val BULLET_RE = Regex("^([ \\t]*)[-*+]\\s+(.*)$")
+private val ORDERED_RE = Regex("^([ \\t]*)\\d+\\.\\s+(.*)$")
+private val QUOTE_RE = Regex("^\\s*>\\s?(.*)$")
+private val IMAGE_RE = Regex("^!\\[([^\\]]*)\\]\\(([^)]+)\\)\\s*$")
 
 fun parseInline(raw: String): ParsedInline {
     if (raw.isEmpty()) return ParsedInline("", emptyList())
@@ -320,7 +331,7 @@ fun parseMarkdown(md: String): MutableList<MdBlock> {
             continue
         }
         if (line.contains('|') && i + 1 < lines.size &&
-            Regex("^\\s*\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?\\s*$").matches(lines[i + 1].trim())
+            TABLE_SEPARATOR_RE.matches(lines[i + 1].trim())
         ) {
             flushPara()
             val rows = mutableListOf<List<String>>()
@@ -333,7 +344,7 @@ fun parseMarkdown(md: String): MutableList<MdBlock> {
             out.add(MdBlock(kind = BlockKind.TABLE, rows = rows))
             continue
         }
-        val h = Regex("^(#{1,6})\\s+(.*)$").find(line)
+        val h = HEADING_RE.find(line)
         if (h != null) {
             flushPara()
             val inline = parseInline(h.groupValues[2])
@@ -341,7 +352,7 @@ fun parseMarkdown(md: String): MutableList<MdBlock> {
             i++
             continue
         }
-        val task = Regex("^([ \\t]*)[-*+]\\s+\\[([ xX])\\]\\s+(.*)$").find(line)
+        val task = TASK_RE.find(line)
         if (task != null) {
             flushPara()
             val inline = parseInline(task.groupValues[3])
@@ -357,7 +368,7 @@ fun parseMarkdown(md: String): MutableList<MdBlock> {
             i++
             continue
         }
-        val bullet = Regex("^([ \\t]*)[-*+]\\s+(.*)$").find(line)
+        val bullet = BULLET_RE.find(line)
         if (bullet != null) {
             flushPara()
             val inline = parseInline(bullet.groupValues[2])
@@ -365,7 +376,7 @@ fun parseMarkdown(md: String): MutableList<MdBlock> {
             i++
             continue
         }
-        val ordered = Regex("^([ \\t]*)\\d+\\.\\s+(.*)$").find(line)
+        val ordered = ORDERED_RE.find(line)
         if (ordered != null) {
             flushPara()
             val inline = parseInline(ordered.groupValues[2])
@@ -373,7 +384,7 @@ fun parseMarkdown(md: String): MutableList<MdBlock> {
             i++
             continue
         }
-        val quote = Regex("^\\s*>\\s?(.*)$").find(line)
+        val quote = QUOTE_RE.find(line)
         if (quote != null) {
             flushPara()
             val inline = parseInline(quote.groupValues[1])
@@ -381,7 +392,7 @@ fun parseMarkdown(md: String): MutableList<MdBlock> {
             i++
             continue
         }
-        val image = Regex("^!\\[([^\\]]*)\\]\\(([^)]+)\\)\\s*$").find(line)
+        val image = IMAGE_RE.find(line)
         if (image != null) {
             flushPara()
             out.add(MdBlock(kind = BlockKind.IMAGE, alt = image.groupValues[1], imagePath = image.groupValues[2].trim()))
@@ -413,8 +424,7 @@ fun serializeMarkdown(blocks: List<MdBlock>): String {
         if (sb.isNotEmpty()) {
             val p = prev
             val compact = (p != null) && (
-                (b.kind in listOf(BlockKind.BULLET, BlockKind.ORDERED, BlockKind.TASK)) &&
-                    (p.kind in listOf(BlockKind.BULLET, BlockKind.ORDERED, BlockKind.TASK)) ||
+                (b.isListKind() && p.isListKind()) ||
                     (b.kind == BlockKind.QUOTE && p.kind == BlockKind.QUOTE)
                 )
             sb.append(if (compact) "\n" else "\n\n")

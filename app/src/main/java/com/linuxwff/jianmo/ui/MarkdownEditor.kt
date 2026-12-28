@@ -426,8 +426,14 @@ private fun InlineField(
     onRequestEdit: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val initial = remember(block.id) { buildAnnotated(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords) }
-    var tfv by remember(block.id) { mutableStateOf(TextFieldValue(initial, selection = TextRange.Zero)) }
+    val initialAnn = remember(block.id) {
+        buildAnnotated(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords)
+    }
+    var tfv by remember(block.id) { mutableStateOf(TextFieldValue(initialAnn, selection = TextRange.Zero)) }
+    var appliedMarks by remember(block.id) { mutableStateOf(block.marks) }
+    var appliedParams by remember(block.id) {
+        mutableStateOf(Triple(colors, indentFirstLineSp, sensitiveWords))
+    }
     val bring = remember { BringIntoViewRequester() }
     LaunchedEffect(readOnly, state.activeId) {
         if (!readOnly && state.activeId == block.id) {
@@ -440,20 +446,25 @@ private fun InlineField(
         }
     }
 
-    LaunchedEffect(block.text, block.marks, indentFirstLineSp, sensitiveWords) {
-        val ann = buildAnnotated(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords)
-        if (tfv.text != block.text || tfv.annotatedString != ann) {
+    val styleParams = Triple(colors, indentFirstLineSp, sensitiveWords)
+    LaunchedEffect(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords) {
+        if (tfv.text != block.text || appliedMarks != block.marks || appliedParams != styleParams) {
+            val ann = buildAnnotated(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords)
             val s = tfv.selection.start.coerceIn(0, block.text.length)
             val e = tfv.selection.end.coerceIn(0, block.text.length)
             tfv = tfv.copy(annotatedString = ann, selection = TextRange(s, e))
+            appliedMarks = block.marks
+            appliedParams = styleParams
         }
     }
 
     if (readOnly && onRequestEdit != null) {
         var previewLayout by remember(block.id) { mutableStateOf<TextLayoutResult?>(null) }
-        val ann = buildAnnotated(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords)
+        val previewAnn = remember(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords) {
+            buildAnnotated(block.text, block.marks, colors, indentFirstLineSp, sensitiveWords)
+        }
         Text(
-            text = ann,
+            text = previewAnn,
             style = textStyle,
             onTextLayout = { previewLayout = it },
             modifier = modifier.pointerInput(block.id, block.text) {
@@ -500,6 +511,7 @@ private fun InlineField(
                         block.copy(kind = BlockKind.PARAGRAPH, level = 1, indent = 0, checked = false, text = "", marks = emptyList()),
                         forceUndo = true,
                     )
+                    appliedMarks = emptyList()
                     tfv = TextFieldValue(AnnotatedString(""), selection = TextRange.Zero)
                     return@BasicTextField
                 }
@@ -516,11 +528,13 @@ private fun InlineField(
                 }
                 val updated = block.copy(text = leftText, marks = leftMarks)
                 val after = MdBlock(kind = continuation, text = rightText, marks = rightMarks, indent = block.indent)
+                appliedMarks = leftMarks
                 state.replaceAndInsertAfter(block.id, updated, after)
                 tfv = TextFieldValue(buildAnnotated(leftText, leftMarks, colors, indentFirstLineSp, sensitiveWords), selection = TextRange(leftText.length))
                 return@BasicTextField
             }
             val updated = block.copy(text = usingText, marks = newMarks)
+            appliedMarks = newMarks
             state.updateBlock(updated)
             state.selection = usingSelection
             tfv = if (usingText == newText && usingSelection == nv.selection) {

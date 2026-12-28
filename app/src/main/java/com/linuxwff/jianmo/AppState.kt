@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.widget.Toast
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -97,9 +98,21 @@ class AppState(context: Context) {
 
     private var librarySaveJob: Job? = null
     private var autoSyncJob: Job? = null
+    private val bodyWriteLock = Any()
+    private val bodyCharCounts = HashMap<String, Int>()
 
+    private val visibleArticlesDerived = derivedStateOf {
+        articles.filter { !it.deleted }.sortedByDescending { it.updatedAt }
+    }
     val visibleArticles: List<ArticleMeta>
-        get() = articles.filter { !it.deleted }.sortedByDescending { it.updatedAt }
+        get() = visibleArticlesDerived.value
+
+    private val allVolumeNamesDerived = derivedStateOf {
+        val merged = LinkedHashSet<String>()
+        merged.addAll(volumes.map { it.trim() }.filter { it.isNotEmpty() })
+        articles.forEach { val v = it.volume.trim(); if (v.isNotEmpty()) merged.add(v) }
+        merged.sorted()
+    }
 
     val currentArticle: ArticleMeta?
         get() = activeArticleId?.let { id -> articles.firstOrNull { it.id == id && !it.deleted } }
@@ -119,6 +132,7 @@ class AppState(context: Context) {
             if (vols.isNotEmpty()) repo.saveVolumes(vols)
             list to vols
         }
+        bodyCharCounts.clear()
         articles.clear()
         articles.addAll(loadedPair.first)
         volumes.clear()
@@ -208,6 +222,7 @@ class AppState(context: Context) {
                 list to vols
             }
             val list = loadedPair.first
+            bodyCharCounts.clear()
             articles.clear()
             articles.addAll(list)
             volumes.clear()
@@ -416,12 +431,7 @@ class AppState(context: Context) {
         return true
     }
 
-    fun allVolumeNames(): List<String> {
-        val merged = LinkedHashSet<String>()
-        merged.addAll(volumes.map { it.trim() }.filter { it.isNotEmpty() })
-        articles.forEach { val v = it.volume.trim(); if (v.isNotEmpty()) merged.add(v) }
-        return merged.sorted()
-    }
+    fun allVolumeNames(): List<String> = allVolumeNamesDerived.value
 
     private fun persistVolumes() {
         val snapshot = volumes.toList()
@@ -472,16 +482,24 @@ class AppState(context: Context) {
         articles[idx] = articles[idx].copy(updatedAt = System.currentTimeMillis())
         scope.launch {
             withContext(Dispatchers.IO) {
-                val oldBody = repo.readBody(id)
-                val oldCount = oldBody.count { !it.isWhitespace() }
-                val newCount = markdown.count { !it.isWhitespace() }
-                repo.writeBody(id, markdown)
-                repo.appendHistory(id, markdown)
-                val added = newCount - oldCount
-                if (added > 0) repo.addWritingStat(added)
+                persistBody(id, markdown)
             }
             scheduleLibrarySave()
             scheduleAutoSync()
+        }
+    }
+
+    private fun persistBody(id: String, markdown: String) {
+        synchronized(bodyWriteLock) {
+            val newCount = markdown.count { !it.isWhitespace() }
+            val oldCount = bodyCharCounts[id] ?: repo.readBody(id).let { old ->
+                old.count { !it.isWhitespace() }.also { bodyCharCounts[id] = it }
+            }
+            repo.writeBody(id, markdown)
+            bodyCharCounts[id] = newCount
+            repo.appendHistory(id, markdown)
+            val added = newCount - oldCount
+            if (added > 0) repo.addWritingStat(added)
         }
     }
 
@@ -585,13 +603,7 @@ class AppState(context: Context) {
         val snapshot = articles.toList()
         scope.launch {
             withContext(Dispatchers.IO) {
-                val oldBody = repo.readBody(id)
-                val oldCount = oldBody.count { !it.isWhitespace() }
-                val newCount = md.count { !it.isWhitespace() }
-                repo.writeBody(id, md)
-                repo.appendHistory(id, md)
-                val added = newCount - oldCount
-                if (added > 0) repo.addWritingStat(added)
+                persistBody(id, md)
                 repo.saveLibrary(snapshot)
             }
         }
@@ -644,7 +656,7 @@ class AppState(context: Context) {
                         articles[idx] = articles[idx].copy(updatedAt = System.currentTimeMillis())
                     }
                     withContext(Dispatchers.IO) {
-                        repo.writeBody(id, md)
+                        persistBody(id, md)
                     }
                 }
             }
@@ -665,6 +677,7 @@ class AppState(context: Context) {
             result.onSuccess { r ->
                 prefs.setLastSync(System.currentTimeMillis(), r.message)
                 val list = withContext(Dispatchers.IO) { repo.loadLibrary() }
+                bodyCharCounts.clear()
                 articles.clear()
                 articles.addAll(list)
                 val active = currentId?.let { cid -> articles.firstOrNull { it.id == cid && !it.deleted } }

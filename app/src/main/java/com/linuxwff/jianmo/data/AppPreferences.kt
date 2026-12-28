@@ -99,6 +99,14 @@ class AppPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_HIDE_TOP_BAR_ON_SCROLL, v).apply()
         }
 
+    private var _showSecondEditorHint by mutableStateOf(prefs.getBoolean(KEY_SHOW_SECOND_EDITOR_HINT, true))
+    var showSecondEditorHint: Boolean
+        get() = _showSecondEditorHint
+        set(v) {
+            _showSecondEditorHint = v
+            prefs.edit().putBoolean(KEY_SHOW_SECOND_EDITOR_HINT, v).apply()
+        }
+
     private var _newArticleCursor by mutableStateOf(prefs.getString(KEY_NEW_ARTICLE_CURSOR, "body") ?: "body")
     var newArticleCursor: String
         get() = _newArticleCursor
@@ -353,6 +361,7 @@ class AppPreferences(context: Context) {
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         private const val KEY_HIDE_TOP_BAR_ON_SCROLL = "hide_top_bar_on_scroll"
         private const val KEY_NEW_ARTICLE_CURSOR = "new_article_cursor"
+        private const val KEY_SHOW_SECOND_EDITOR_HINT = "show_second_editor_hint"
         private const val KEY_AUTO_BLANK_LINE = "auto_blank_line"
         private const val KEY_APP_LOCK = "app_lock"
         private const val KEY_APP_LOCK_PIN = "app_lock_pin"
