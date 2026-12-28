@@ -92,6 +92,13 @@ data class PendingStyle(
     fun isEmpty(): Boolean = !bold && !italic && !strike && !code
 }
 
+data class DocSelection(
+    val anchorBlockId: String,
+    val anchorOffset: Int,
+    val focusBlockId: String,
+    val focusOffset: Int,
+)
+
 class MarkdownEditorState(initial: List<MdBlock>) {
     val blocks = mutableStateListOf<MdBlock>().also { it.addAll(if (initial.isEmpty()) listOf(MdBlock()) else initial) }
     var version by mutableIntStateOf(0)
@@ -100,6 +107,8 @@ class MarkdownEditorState(initial: List<MdBlock>) {
     var requestFocusId by mutableStateOf<String?>(null)
     var tableCursor by mutableStateOf<TableCursor?>(null)
     var pendingStyle by mutableStateOf(PendingStyle())
+    var docSelection by mutableStateOf<DocSelection?>(null)
+    var docSelecting by mutableStateOf(false)
 
     private val undoStack = ArrayDeque<List<MdBlock>>()
     private val redoStack = ArrayDeque<List<MdBlock>>()
@@ -128,6 +137,8 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         blocks.clear(); blocks.addAll(prev)
         version++
         lastPushBlockId = null
+        docSelection = null
+        docSelecting = false
         ensureActive()
     }
 
@@ -137,6 +148,8 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         blocks.clear(); blocks.addAll(next)
         version++
         lastPushBlockId = null
+        docSelection = null
+        docSelecting = false
         ensureActive()
     }
 
@@ -248,8 +261,8 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         val suffixStart = if (end + 2 <= text.length) end + 2 else text.length
         val suffixText = if (end + 2 <= text.length) text.substring(suffixStart) else ""
         val prefixMarks = if (prefixText.isNotEmpty()) clipShiftMarks(b.marks, 0, prefixEnd, 0) else emptyList()
-        val curMarks = if (curText.isNotEmpty()) clipShiftMarks(b.marks, start, end, -start) else emptyList()
-        val suffixMarks = if (suffixText.isNotEmpty()) clipShiftMarks(b.marks, suffixStart, text.length, -suffixStart) else emptyList()
+        val curMarks = if (curText.isNotEmpty()) clipShiftMarks(b.marks, start, end, 0) else emptyList()
+        val suffixMarks = if (suffixText.isNotEmpty()) clipShiftMarks(b.marks, suffixStart, text.length, 0) else emptyList()
         val currentBase = b.copy(text = curText, marks = curMarks, kind = BlockKind.PARAGRAPH, level = 1, indent = 0, checked = false)
         val current = applyBlockKind(currentBase, kind, level)
         val idx = blocks.indexOfFirst { it.id == b.id }
@@ -389,6 +402,170 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         selection = TextRange(offset.coerceIn(0, blocks[idx].text.length))
         requestFocusId = cur.id
         return true
+    }
+
+    private fun blockSelectionText(b: MdBlock): String = when (b.kind) {
+        BlockKind.IMAGE, BlockKind.DIVIDER -> ""
+        BlockKind.TABLE -> b.rows.joinToString("\n") { it.joinToString("\t") }
+        else -> b.text
+    }
+
+    private data class DocRange(
+        val startIdx: Int,
+        val startOff: Int,
+        val endIdx: Int,
+        val endOff: Int,
+    )
+
+    private fun normalizedDocRange(sel: DocSelection): DocRange? {
+        val ai = blocks.indexOfFirst { it.id == sel.anchorBlockId }
+        val fi = blocks.indexOfFirst { it.id == sel.focusBlockId }
+        if (ai < 0 || fi < 0) return null
+        val forward = ai < fi || (ai == fi && sel.anchorOffset <= sel.focusOffset)
+        val startIdx = if (forward) ai else fi
+        val startOff = if (forward) sel.anchorOffset else sel.focusOffset
+        val endIdx = if (forward) fi else ai
+        val endOff = if (forward) sel.focusOffset else sel.anchorOffset
+        return DocRange(startIdx, startOff, endIdx, endOff)
+    }
+
+    fun isDocSelectionCollapsed(): Boolean {
+        val sel = docSelection ?: return true
+        return sel.anchorBlockId == sel.focusBlockId && sel.anchorOffset == sel.focusOffset
+    }
+
+    fun beginDocSelection(blockId: String, offset: Int) {
+        val idx = blocks.indexOfFirst { it.id == blockId }
+        if (idx < 0) return
+        val b = blocks[idx]
+        if (!b.isTextual) return
+        val pos = offset.coerceIn(0, b.text.length)
+        docSelection = DocSelection(blockId, pos, blockId, pos)
+        docSelecting = true
+        activeId = blockId
+        selection = TextRange(pos)
+    }
+
+    fun updateDocSelectionFocus(blockId: String, offset: Int) {
+        val cur = docSelection ?: return
+        val idx = blocks.indexOfFirst { it.id == blockId }
+        if (idx < 0) return
+        val b = blocks[idx]
+        if (!b.isTextual) return
+        val pos = offset.coerceIn(0, b.text.length)
+        if (cur.focusBlockId == blockId && cur.focusOffset == pos) return
+        docSelection = cur.copy(focusBlockId = blockId, focusOffset = pos)
+    }
+
+    fun finishDocSelection() {
+        docSelecting = false
+        val cur = docSelection ?: return
+        if (cur.anchorBlockId == cur.focusBlockId && cur.anchorOffset == cur.focusOffset) {
+            docSelection = null
+            val b = blocks.firstOrNull { it.id == cur.anchorBlockId }
+            if (b != null) {
+                activeId = b.id
+                selection = TextRange(cur.anchorOffset.coerceIn(0, b.text.length))
+            }
+            return
+        }
+        val anchor = blocks.firstOrNull { it.id == cur.anchorBlockId }
+        if (anchor != null && anchor.isTextual) {
+            activeId = cur.anchorBlockId
+            selection = TextRange(cur.anchorOffset.coerceIn(0, anchor.text.length))
+        }
+    }
+
+    fun cancelDocSelection() {
+        val cur = docSelection
+        docSelection = null
+        docSelecting = false
+        if (cur != null) {
+            val b = blocks.firstOrNull { it.id == cur.anchorBlockId }
+            if (b != null) {
+                activeId = b.id
+                selection = TextRange(cur.anchorOffset.coerceIn(0, b.text.length))
+            }
+        }
+    }
+
+    fun clearDocSelection() {
+        docSelection = null
+        docSelecting = false
+    }
+
+    fun docSelectionRangeFor(blockId: String): IntRange? {
+        val sel = docSelection ?: return null
+        val range = normalizedDocRange(sel) ?: return null
+        val idx = blocks.indexOfFirst { it.id == blockId }
+        if (idx < range.startIdx || idx > range.endIdx) return null
+        val b = blocks[idx]
+        val text = blockSelectionText(b)
+        if (text.isEmpty()) return null
+        val s = if (idx == range.startIdx) range.startOff.coerceIn(0, text.length) else 0
+        val e = if (idx == range.endIdx) range.endOff.coerceIn(0, text.length) else text.length
+        if (e <= s) return null
+        return s..(e - 1)
+    }
+
+    fun selectedText(): String {
+        val sel = docSelection ?: return ""
+        val range = normalizedDocRange(sel) ?: return ""
+        val parts = ArrayList<String>()
+        for (i in range.startIdx..range.endIdx) {
+            val b = blocks[i]
+            val text = blockSelectionText(b)
+            val s = if (i == range.startIdx) range.startOff.coerceIn(0, text.length) else 0
+            val e = if (i == range.endIdx) range.endOff.coerceIn(0, text.length) else text.length
+            if (e > s) parts.add(text.substring(s, e)) else if (i in (range.startIdx + 1) until range.endIdx) parts.add("")
+        }
+        return parts.joinToString("\n\n")
+    }
+
+    fun replaceDocSelectionWith(replacement: String) {
+        val sel = docSelection ?: return
+        val range = normalizedDocRange(sel) ?: return
+        val startB = blocks.getOrNull(range.startIdx) ?: return
+        val endB = blocks.getOrNull(range.endIdx) ?: return
+        if (range.startIdx == range.endIdx) {
+            val b = startB
+            if (!b.isTextual) return
+            val s = range.startOff.coerceIn(0, b.text.length)
+            val e = range.endOff.coerceIn(s, b.text.length)
+            val newText = b.text.substring(0, s) + replacement + b.text.substring(e)
+            val newMarks = adjustMarksOnEdit(b.text, b.marks, newText)
+            pushUndo(null, true)
+            blocks[range.startIdx] = b.copy(text = newText, marks = newMarks)
+            version++
+            docSelection = null
+            docSelecting = false
+            activeId = b.id
+            selection = TextRange((s + replacement.length).coerceIn(0, newText.length))
+            requestFocusId = b.id
+            return
+        }
+        if (!startB.isTextual || !endB.isTextual) return
+        val s = range.startOff.coerceIn(0, startB.text.length)
+        val e = range.endOff.coerceIn(0, endB.text.length)
+        val prefix = startB.text.substring(0, s) + replacement
+        val suffix = endB.text.substring(e)
+        val newText = prefix + suffix
+        val prefixMarks = clipShiftMarks(startB.marks, 0, s, 0)
+        val suffixMarks = clipShiftMarks(endB.marks, e, endB.text.length, prefix.length)
+        val newMarks = mergeMarks(prefixMarks + suffixMarks)
+        pushUndo(null, true)
+        val newBlock = startB.copy(text = newText, marks = newMarks)
+        blocks[range.startIdx] = newBlock
+        for (i in range.endIdx downTo range.startIdx + 1) {
+            val removed = blocks.removeAt(i)
+            if (tableCursor?.blockId == removed.id) tableCursor = null
+        }
+        version++
+        docSelection = null
+        docSelecting = false
+        activeId = newBlock.id
+        selection = TextRange((s + replacement.length).coerceIn(0, newText.length))
+        requestFocusId = newBlock.id
     }
 
     private fun selectionRange(block: MdBlock): IntRange? {
