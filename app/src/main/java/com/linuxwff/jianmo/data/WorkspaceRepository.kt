@@ -416,12 +416,22 @@ class WorkspaceRepository(context: Context) {
 
     fun restoreBackup(name: String): Boolean {
         if (!isSafeBackupName(name)) return false
+        val stage = File(baseDir, ".restore_stage")
+        val oldDir = File(baseDir, ".restore_old")
         return try {
             val source = File(backupsDir, name)
             if (!source.isFile || source.canonicalFile.parentFile != backupsDir.canonicalFile) return false
-            val rootPath = baseDir.canonicalPath + File.separator
+            val allowedRoots = listOf("articles", "images", "history", "library.json", "stats.json", "volumes.json")
+            val allowedSet = allowedRoots.toHashSet()
             val maxEntryBytes = 64L * 1024 * 1024
             val maxTotalBytes = 512L * 1024 * 1024
+            fun validEntryName(raw: String): String? {
+                val clean = raw.replace('\\', '/')
+                if (clean.isEmpty() || clean.startsWith("/") || clean.contains("..") || clean.contains('\u0000')) return null
+                val top = clean.substringBefore('/')
+                if (top !in allowedSet) return null
+                return clean
+            }
             val entriesOk = try {
                 java.util.zip.ZipFile(source).use { zf ->
                     val entries = zf.entries()
@@ -429,10 +439,7 @@ class WorkspaceRepository(context: Context) {
                     while (entries.hasMoreElements()) {
                         val e = entries.nextElement()
                         if (e.isDirectory) continue
-                        val clean = e.name.replace('\\', '/')
-                        if (clean.startsWith("/") || clean.startsWith("backups/") || clean.contains("..")) return@use false
-                        val target = File(baseDir, clean)
-                        if (!target.canonicalPath.startsWith(rootPath)) return@use false
+                        if (validEntryName(e.name) == null) return@use false
                         if (e.size > maxEntryBytes) return@use false
                         if (e.size > 0) {
                             declaredTotal += e.size
@@ -445,36 +452,34 @@ class WorkspaceRepository(context: Context) {
                 false
             }
             if (!entriesOk) return false
-            articlesDir.deleteRecursively(); articlesDir.mkdirs()
-            imagesDir.deleteRecursively(); imagesDir.mkdirs()
-            historyDir.deleteRecursively(); historyDir.mkdirs()
-            libraryFile.delete()
-            statsFile.delete()
-            synchronized(statsLock) { statsCache = null }
-            volumesFile.delete()
-            syncBaseFile.delete()
+
+            stage.deleteRecursively()
+            oldDir.deleteRecursively()
+            if (!stage.mkdirs() && !stage.isDirectory) return false
+            val stagedRoot = stage.canonicalPath + File.separator
             var totalRead = 0L
             ZipInputStream(source.inputStream()).use { zis ->
                 var entry = zis.nextEntry
                 while (entry != null) {
-                    val clean = entry.name.replace('\\', '/')
-                    if (!entry.isDirectory && !clean.startsWith("backups/") && !clean.contains("..") && !clean.startsWith("/")) {
-                        val target = File(baseDir, clean)
-                        if (target.canonicalPath.startsWith(rootPath)) {
-                            target.parentFile?.mkdirs()
-                            FileOutputStream(target).use { out ->
-                                val buf = ByteArray(8192)
-                                var entryBytes = 0L
-                                while (true) {
-                                    val n = zis.read(buf)
-                                    if (n <= 0) break
-                                    entryBytes += n
-                                    totalRead += n
-                                    if (entryBytes > maxEntryBytes || totalRead > maxTotalBytes) {
-                                        throw IllegalStateException("backup too large")
-                                    }
-                                    out.write(buf, 0, n)
+                    val clean = validEntryName(entry.name)
+                    if (!entry.isDirectory && clean != null) {
+                        val target = File(stage, clean)
+                        if (!target.canonicalPath.startsWith(stagedRoot)) {
+                            throw IllegalStateException("unsafe entry")
+                        }
+                        target.parentFile?.mkdirs()
+                        FileOutputStream(target).use { out ->
+                            val buf = ByteArray(8192)
+                            var entryBytes = 0L
+                            while (true) {
+                                val n = zis.read(buf)
+                                if (n <= 0) break
+                                entryBytes += n
+                                totalRead += n
+                                if (entryBytes > maxEntryBytes || totalRead > maxTotalBytes) {
+                                    throw IllegalStateException("backup too large")
                                 }
+                                out.write(buf, 0, n)
                             }
                         }
                     }
@@ -482,8 +487,52 @@ class WorkspaceRepository(context: Context) {
                     entry = zis.nextEntry
                 }
             }
+
+            val liveTargets = allowedRoots.map { File(baseDir, it) }
+            val moved = ArrayList<Pair<File, File>>()
+            try {
+                for (live in liveTargets) {
+                    if (!live.exists()) continue
+                    val dest = File(oldDir, live.name)
+                    dest.parentFile?.mkdirs()
+                    if (!live.renameTo(dest)) {
+                        live.copyRecursively(dest, overwrite = true)
+                        live.deleteRecursively()
+                    }
+                    moved.add(live to dest)
+                }
+                stage.listFiles()?.forEach { child ->
+                    val dest = File(baseDir, child.name)
+                    if (dest.exists()) dest.deleteRecursively()
+                    if (!child.renameTo(dest)) {
+                        child.copyRecursively(dest, overwrite = true)
+                        child.deleteRecursively()
+                    }
+                }
+            } catch (t: Throwable) {
+                try {
+                    stage.listFiles()?.forEach { child ->
+                        val dest = File(baseDir, child.name)
+                        if (dest.exists()) dest.deleteRecursively()
+                    }
+                    for ((live, dest) in moved) {
+                        if (!dest.exists()) continue
+                        if (live.exists()) live.deleteRecursively()
+                        live.parentFile?.mkdirs()
+                        if (!dest.renameTo(live)) {
+                            dest.copyRecursively(live, overwrite = true)
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+                throw t
+            }
+            synchronized(statsLock) { statsCache = null }
+            oldDir.deleteRecursively()
+            stage.deleteRecursively()
             true
         } catch (_: Throwable) {
+            try { stage.deleteRecursively() } catch (_: Throwable) {}
             false
         }
     }

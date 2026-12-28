@@ -39,6 +39,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
 import com.linuxwff.jianmo.AppScreen
 import com.linuxwff.jianmo.AppState
+import kotlinx.coroutines.delay
 
 @Composable
 fun JianMoRoot(app: AppState) {
@@ -109,6 +110,18 @@ fun EditorWindowChrome(hideStatusBar: Boolean) {
 private fun LockScreen(app: AppState, colors: AppColors, onUnlocked: () -> Unit) {
     val context = LocalContext.current
     var pin by remember { mutableStateOf("") }
+    var failedAttempts by remember { mutableStateOf(0) }
+    var lockoutUntil by remember { mutableStateOf(0L) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(lockoutUntil) {
+        while (lockoutUntil > System.currentTimeMillis()) {
+            now = System.currentTimeMillis()
+            delay(250)
+        }
+        now = System.currentTimeMillis()
+    }
+    val lockoutLeft = ((lockoutUntil - now + 999) / 1000).coerceAtLeast(0)
 
     fun launchBiometric() {
         val activity = context as? FragmentActivity
@@ -172,13 +185,27 @@ private fun LockScreen(app: AppState, colors: AppColors, onUnlocked: () -> Unit)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TagButton(label = "指纹解锁", selected = false, onClick = { launchBiometric() })
-            TagButton(label = "密码解锁", selected = true, onClick = {
-                if (pin == app.prefs.appLockPin) onUnlocked() else app.toast("密码错误")
+            TagButton(label = if (lockoutLeft > 0) "已锁定 ${lockoutLeft}s" else "密码解锁", selected = true, onClick = {
+                when {
+                    lockoutLeft > 0 -> app.toast("尝试次数过多，请稍后再试")
+                    app.prefs.verifyLockPin(pin) -> onUnlocked()
+                    else -> {
+                        failedAttempts++
+                        if (failedAttempts >= 5) {
+                            failedAttempts = 0
+                            now = System.currentTimeMillis()
+                            lockoutUntil = now + 30_000L
+                            app.toast("密码错误次数过多，请 30 秒后再试")
+                        } else {
+                            app.toast("密码错误，还可尝试 ${5 - failedAttempts} 次")
+                        }
+                    }
+                }
             })
         }
         Spacer(Modifier.height(18.dp))
         Text(
-            text = "默认密码 1234，可在设置 → 窗口与安全中修改",
+            text = "默认密码 1234，可在设置 → 窗口与安全中修改；连续输错 5 次将暂时锁定",
             fontSize = 11.sp,
             color = colors.secondary,
         )

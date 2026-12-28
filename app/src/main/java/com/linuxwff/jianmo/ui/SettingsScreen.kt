@@ -437,7 +437,7 @@ fun SettingsScreen(app: AppState) {
                     subtitle = "4-8 位数字，默认 1234",
                     showChevron = true,
                     onClick = {
-                        pinDraft = app.prefs.appLockPin
+                        pinDraft = ""
                         showPinDialog = true
                     },
                 )
@@ -456,7 +456,7 @@ fun SettingsScreen(app: AppState) {
             GroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingRow(
                     title = "版本",
-                    subtitle = "0.3.6.1 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
+                    subtitle = "0.3.6.2 · 自研 Markdown 编辑器 · LXGW WenKai Lite（OFL-1.1）",
                     showChevron = false,
                 )
             }
@@ -486,7 +486,7 @@ fun SettingsScreen(app: AppState) {
                     if (cleaned.length < 4) {
                         app.toast("密码至少需要 4 位数字")
                     } else {
-                        app.prefs.appLockPin = cleaned
+                        app.prefs.setLockPin(cleaned)
                         showPinDialog = false
                         app.toast("应用锁密码已更新")
                     }

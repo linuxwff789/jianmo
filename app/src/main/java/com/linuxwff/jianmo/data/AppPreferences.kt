@@ -131,13 +131,23 @@ class AppPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_APP_LOCK, v).apply()
         }
 
-    private var _appLockPin by mutableStateOf(prefs.getString(KEY_APP_LOCK_PIN, "1234") ?: "1234")
-    var appLockPin: String
-        get() = _appLockPin
-        set(v) {
-            _appLockPin = v
-            prefs.edit().putString(KEY_APP_LOCK_PIN, v).apply()
-        }
+    private var _appLockPin by mutableStateOf(loadLockPin())
+
+    private fun loadLockPin(): String {
+        val stored = prefs.getString(KEY_APP_LOCK_PIN, "1234") ?: "1234"
+        if (PinHasher.isHashed(stored)) return stored
+        val hashed = PinHasher.hashPin(stored)
+        prefs.edit().putString(KEY_APP_LOCK_PIN, hashed).apply()
+        return hashed
+    }
+
+    fun setLockPin(pin: String) {
+        val hashed = PinHasher.hashPin(pin)
+        _appLockPin = hashed
+        prefs.edit().putString(KEY_APP_LOCK_PIN, hashed).apply()
+    }
+
+    fun verifyLockPin(input: String): Boolean = PinHasher.verify(input, _appLockPin)
 
     private var _pasteKeepBlankLines by mutableStateOf(prefs.getBoolean(KEY_PASTE_KEEP_BLANK, true))
     var pasteKeepBlankLines: Boolean
@@ -299,13 +309,29 @@ class AppPreferences(context: Context) {
             prefs.edit().putString(KEY_WEBDAV_USER, v).apply()
         }
 
-    private var _webdavPassword by mutableStateOf(prefs.getString(KEY_WEBDAV_PASS, "") ?: "")
+    private var _webdavPassword by mutableStateOf(loadWebdavPassword())
     var webdavPassword: String
         get() = _webdavPassword
         set(v) {
             _webdavPassword = v
-            prefs.edit().putString(KEY_WEBDAV_PASS, v).apply()
+            prefs.edit()
+                .putString(KEY_WEBDAV_PASS_ENC, SecretStore.encrypt(v))
+                .remove(KEY_WEBDAV_PASS)
+                .apply()
         }
+
+    private fun loadWebdavPassword(): String {
+        val enc = prefs.getString(KEY_WEBDAV_PASS_ENC, null)
+        if (enc != null) return SecretStore.decrypt(enc)
+        val legacy = prefs.getString(KEY_WEBDAV_PASS, "") ?: ""
+        if (legacy.isNotEmpty()) {
+            prefs.edit()
+                .putString(KEY_WEBDAV_PASS_ENC, SecretStore.encrypt(legacy))
+                .remove(KEY_WEBDAV_PASS)
+                .apply()
+        }
+        return legacy
+    }
 
     private var _lastSyncAt by mutableLongStateOf(prefs.getLong(KEY_LAST_SYNC_AT, 0L))
     var lastSyncAt: Long
@@ -372,6 +398,7 @@ class AppPreferences(context: Context) {
         private const val KEY_WEBDAV_URL = "webdav_url"
         private const val KEY_WEBDAV_USER = "webdav_user"
         private const val KEY_WEBDAV_PASS = "webdav_pass"
+        private const val KEY_WEBDAV_PASS_ENC = "webdav_pass_enc"
         private const val KEY_LAST_SYNC_AT = "last_sync_at"
         private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
     }
