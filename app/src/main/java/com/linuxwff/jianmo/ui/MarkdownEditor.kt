@@ -564,8 +564,8 @@ private fun InlineField(
             .focusRequester(focusRequester)
             .bringIntoViewRequester(bring)
             .onFocusChanged {
-                if (it.isFocused) {
-                    if (state.activeId != block.id) state.clearPendingStyle()
+                if (it.isFocused && state.activeId != block.id) {
+                    state.clearPendingStyle()
                     state.activeId = block.id
                     state.selection = tfv.selection
                 }

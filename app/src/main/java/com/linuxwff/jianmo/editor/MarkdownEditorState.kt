@@ -197,9 +197,14 @@ class MarkdownEditorState(initial: List<MdBlock>) {
         if (tableCursor?.blockId == id) tableCursor = null
         if (blocks.isEmpty()) blocks.add(MdBlock())
         version++
-        val prev = blocks.getOrNull((idx - 1).coerceAtLeast(0))
+        val prev = if (idx > 0) blocks.getOrNull(idx - 1) else blocks.firstOrNull()
         activeId = prev?.id
-        if (prev != null && prev.isTextual) requestFocusId = prev.id
+        if (prev != null && prev.isTextual) {
+            selection = TextRange(if (idx > 0) prev.text.length else 0)
+            requestFocusId = prev.id
+        } else {
+            selection = TextRange.Zero
+        }
     }
 
     private fun applyBlockKind(b: MdBlock, kind: BlockKind, level: Int = 1): MdBlock = when (kind) {
