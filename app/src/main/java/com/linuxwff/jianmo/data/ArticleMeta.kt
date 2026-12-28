@@ -11,3 +11,10 @@ data class ArticleMeta(
     val volume: String = "",
     val manualOrder: Long = 0L,
 )
+
+fun isSafeArticleId(id: String): Boolean {
+    if (id.isEmpty() || id.length > 128) return false
+    return id.all { ch ->
+        (ch in 'a'..'z') || (ch in 'A'..'Z') || (ch in '0'..'9') || ch == '-' || ch == '_'
+    }
+}

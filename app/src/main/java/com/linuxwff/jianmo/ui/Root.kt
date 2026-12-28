@@ -48,6 +48,14 @@ fun JianMoRoot(app: AppState) {
         val activity = view.context as? FragmentActivity
         SideEffect {
             view.keepScreenOn = app.prefs.keepScreenOn
+            val window = activity?.window
+            if (window != null) {
+                if (app.prefs.appLock) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
         }
         LaunchedEffect(app.prefs.appLock) {
             if (!app.prefs.appLock) app.appLocked = false
@@ -57,7 +65,7 @@ fun JianMoRoot(app: AppState) {
             color = colors.bg,
         ) {
             if (app.prefs.appLock && app.appLocked) {
-                LockScreen(app, colors) { app.appLocked = false }
+                LockScreen(app, colors) { app.onUnlocked() }
             } else {
                 when (app.screen) {
                     AppScreen.Home -> HomeScreen(app)

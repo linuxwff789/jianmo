@@ -118,7 +118,7 @@ fun SyncScreen(app: AppState) {
                         password = true,
                     )
                     Text(
-                        text = "服务器需支持 WebDAV 的 GET / PUT / MKCOL / DELETE，建议使用 HTTPS。",
+                        text = "服务器需支持 WebDAV 的 GET / PUT / MKCOL / DELETE，必须使用 HTTPS（已禁用明文 HTTP）。",
                         fontSize = 12.sp,
                         color = colors.secondary,
                         lineHeight = 17.sp,

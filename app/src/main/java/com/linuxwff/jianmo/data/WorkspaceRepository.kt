@@ -58,9 +58,11 @@ class WorkspaceRepository(context: Context) {
             val list = mutableListOf<ArticleMeta>()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
+                val id = o.getString("id")
+                if (!isSafeArticleId(id)) continue
                 list.add(
                     ArticleMeta(
-                        id = o.getString("id"),
+                        id = id,
                         title = o.optString("title", ""),
                         createdAt = o.optLong("createdAt", System.currentTimeMillis()),
                         updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
@@ -85,6 +87,7 @@ class WorkspaceRepository(context: Context) {
             root.put("savedAt", System.currentTimeMillis())
             val arr = JSONArray()
             for (a in articles) {
+                if (!isSafeArticleId(a.id)) continue
                 arr.put(
                     JSONObject().apply {
                         put("id", a.id)
@@ -130,6 +133,7 @@ class WorkspaceRepository(context: Context) {
     }
 
     fun readBody(id: String): String {
+        if (!isSafeArticleId(id)) return ""
         val f = articleFile(id)
         return try {
             if (f.exists()) f.readText(Charsets.UTF_8) else ""
@@ -139,10 +143,12 @@ class WorkspaceRepository(context: Context) {
     }
 
     fun writeBody(id: String, markdown: String) {
+        if (!isSafeArticleId(id)) return
         atomicWriteText(articleFile(id), markdown)
     }
 
     fun deleteBodyFile(id: String) {
+        if (!isSafeArticleId(id)) return
         try {
             articleFile(id).delete()
         } catch (_: Throwable) {
@@ -153,7 +159,7 @@ class WorkspaceRepository(context: Context) {
 
     fun appendHistory(id: String, markdown: String) {
         try {
-            if (markdown.isBlank()) return
+            if (!isSafeArticleId(id) || markdown.isBlank()) return
             val dir = File(historyDir, id).also { it.mkdirs() }
             val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".md") }
                 ?.sortedBy { it.name }?.toMutableList() ?: mutableListOf()
@@ -178,6 +184,7 @@ class WorkspaceRepository(context: Context) {
 
     fun listHistory(id: String, limit: Int = 30): List<HistoryEntry> {
         return try {
+            if (!isSafeArticleId(id)) return emptyList()
             val dir = File(historyDir, id)
             if (!dir.isDirectory) return emptyList()
             dir.listFiles { f -> f.isFile && f.name.endsWith(".md") }
@@ -197,6 +204,7 @@ class WorkspaceRepository(context: Context) {
     }
 
     fun deleteHistory(id: String) {
+        if (!isSafeArticleId(id)) return
         try {
             File(historyDir, id).deleteRecursively()
         } catch (_: Throwable) {
@@ -285,6 +293,7 @@ class WorkspaceRepository(context: Context) {
     }
 
     fun writeCache(id: String, text: String) {
+        if (!isSafeArticleId(id)) return
         try {
             cacheDir.mkdirs()
             atomicWriteText(File(cacheDir, "$id.md"), text, sync = false)
@@ -292,6 +301,7 @@ class WorkspaceRepository(context: Context) {
     }
 
     fun readCache(id: String): Pair<Long, String>? {
+        if (!isSafeArticleId(id)) return null
         return try {
             val f = File(cacheDir, "$id.md")
             if (!f.isFile) return null
@@ -303,6 +313,7 @@ class WorkspaceRepository(context: Context) {
     }
 
     fun deleteCache(id: String) {
+        if (!isSafeArticleId(id)) return
         try { File(cacheDir, "$id.md").delete() } catch (_: Throwable) {}
     }
 
@@ -390,18 +401,50 @@ class WorkspaceRepository(context: Context) {
         }
     }
 
+    private fun isSafeBackupName(name: String): Boolean =
+        name.isNotEmpty() && name.endsWith(".zip") &&
+            !name.contains('/') && !name.contains('\\') && !name.contains("..")
+
     fun deleteBackup(name: String) {
+        if (!isSafeBackupName(name)) return
         try {
             val f = File(backupsDir, name)
-            if (f.parentFile?.canonicalPath == backupsDir.canonicalPath) f.delete()
+            if (f.canonicalFile.parentFile == backupsDir.canonicalFile) f.delete()
         } catch (_: Throwable) {
         }
     }
 
     fun restoreBackup(name: String): Boolean {
+        if (!isSafeBackupName(name)) return false
         return try {
             val source = File(backupsDir, name)
-            if (!source.isFile) return false
+            if (!source.isFile || source.canonicalFile.parentFile != backupsDir.canonicalFile) return false
+            val rootPath = baseDir.canonicalPath + File.separator
+            val maxEntryBytes = 64L * 1024 * 1024
+            val maxTotalBytes = 512L * 1024 * 1024
+            val entriesOk = try {
+                java.util.zip.ZipFile(source).use { zf ->
+                    val entries = zf.entries()
+                    var declaredTotal = 0L
+                    while (entries.hasMoreElements()) {
+                        val e = entries.nextElement()
+                        if (e.isDirectory) continue
+                        val clean = e.name.replace('\\', '/')
+                        if (clean.startsWith("/") || clean.startsWith("backups/") || clean.contains("..")) return@use false
+                        val target = File(baseDir, clean)
+                        if (!target.canonicalPath.startsWith(rootPath)) return@use false
+                        if (e.size > maxEntryBytes) return@use false
+                        if (e.size > 0) {
+                            declaredTotal += e.size
+                            if (declaredTotal > maxTotalBytes) return@use false
+                        }
+                    }
+                    true
+                }
+            } catch (_: Throwable) {
+                false
+            }
+            if (!entriesOk) return false
             articlesDir.deleteRecursively(); articlesDir.mkdirs()
             imagesDir.deleteRecursively(); imagesDir.mkdirs()
             historyDir.deleteRecursively(); historyDir.mkdirs()
@@ -410,16 +453,29 @@ class WorkspaceRepository(context: Context) {
             synchronized(statsLock) { statsCache = null }
             volumesFile.delete()
             syncBaseFile.delete()
-            val rootPath = baseDir.canonicalPath + File.separator
+            var totalRead = 0L
             ZipInputStream(source.inputStream()).use { zis ->
                 var entry = zis.nextEntry
                 while (entry != null) {
                     val clean = entry.name.replace('\\', '/')
-                    if (!entry.isDirectory && !clean.startsWith("backups/") && !clean.contains("..")) {
+                    if (!entry.isDirectory && !clean.startsWith("backups/") && !clean.contains("..") && !clean.startsWith("/")) {
                         val target = File(baseDir, clean)
                         if (target.canonicalPath.startsWith(rootPath)) {
                             target.parentFile?.mkdirs()
-                            FileOutputStream(target).use { out -> zis.copyTo(out) }
+                            FileOutputStream(target).use { out ->
+                                val buf = ByteArray(8192)
+                                var entryBytes = 0L
+                                while (true) {
+                                    val n = zis.read(buf)
+                                    if (n <= 0) break
+                                    entryBytes += n
+                                    totalRead += n
+                                    if (entryBytes > maxEntryBytes || totalRead > maxTotalBytes) {
+                                        throw IllegalStateException("backup too large")
+                                    }
+                                    out.write(buf, 0, n)
+                                }
+                            }
                         }
                     }
                     zis.closeEntry()
@@ -434,8 +490,19 @@ class WorkspaceRepository(context: Context) {
 
     fun resolve(path: String): File {
         if (path.isBlank()) return File(baseDir, "images")
-        val f = File(path)
-        return if (f.isAbsolute) f else File(baseDir, path)
+        return try {
+            val raw = File(path)
+            val candidate = if (raw.isAbsolute) raw else File(baseDir, path)
+            val root = baseDir.canonicalFile
+            val resolved = candidate.canonicalFile
+            if (resolved.path == root.path || resolved.path.startsWith(root.path + File.separator)) {
+                resolved
+            } else {
+                File(imagesDir, "_missing")
+            }
+        } catch (_: Throwable) {
+            File(imagesDir, "_missing")
+        }
     }
 
     fun imageSize(context: Context, uri: Uri): Long {

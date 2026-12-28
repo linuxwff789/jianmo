@@ -100,6 +100,7 @@ class AppState(context: Context) {
     private var autoSyncJob: Job? = null
     private val bodyWriteLock = Any()
     private val bodyCharCounts = HashMap<String, Int>()
+    private val pendingImports = ArrayDeque<Pair<String, String>>()
 
     private val visibleArticlesDerived = derivedStateOf {
         articles.filter { !it.deleted }.sortedByDescending { it.updatedAt }
@@ -238,6 +239,22 @@ class AppState(context: Context) {
     }
 
     fun importTextDocument(title: String, body: String) {
+        if (appLocked) {
+            if (pendingImports.size < 20) pendingImports.addLast(title to body)
+            return
+        }
+        importTextDocumentNow(title, body)
+    }
+
+    fun onUnlocked() {
+        appLocked = false
+        while (pendingImports.isNotEmpty()) {
+            val (title, body) = pendingImports.removeFirst()
+            importTextDocumentNow(title, body)
+        }
+    }
+
+    private fun importTextDocumentNow(title: String, body: String) {
         scope.launch {
             var waited = 0
             while (!loaded && waited < 5000) {

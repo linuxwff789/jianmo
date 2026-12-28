@@ -1,6 +1,7 @@
 package com.linuxwff.jianmo.sync
 
 import com.linuxwff.jianmo.data.ArticleMeta
+import com.linuxwff.jianmo.data.isSafeArticleId
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -50,22 +51,26 @@ data class SyncManifest(
             val root = JSONObject(text)
             val map = mutableMapOf<String, ManifestEntry>()
             val arr = root.optJSONArray("articles") ?: JSONArray()
+            if (arr.length() > 10000) throw IllegalArgumentException("manifest 条目过多")
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
+                val id = o.getString("id")
+                if (!isSafeArticleId(id)) throw IllegalArgumentException("manifest 包含非法文章 ID")
                 val e = ManifestEntry(
-                    id = o.getString("id"),
-                    title = o.optString("title", ""),
-                    contentHash = o.optString("contentHash", ""),
+                    id = id,
+                    title = o.optString("title", "").take(500),
+                    contentHash = o.optString("contentHash", "").take(128),
                     updatedAt = o.optLong("updatedAt", 0L),
                     deleted = o.optBoolean("deleted", false),
-                    volume = o.optString("volume", ""),
+                    volume = o.optString("volume", "").take(200),
                 )
                 map[e.id] = e
             }
             val volumes = mutableListOf<String>()
             val volArr = root.optJSONArray("volumes") ?: JSONArray()
+            if (volArr.length() > 5000) throw IllegalArgumentException("manifest 卷过多")
             for (i in 0 until volArr.length()) {
-                val v = volArr.optString(i, "").trim()
+                val v = volArr.optString(i, "").trim().take(200)
                 if (v.isNotEmpty() && v !in volumes) volumes.add(v)
             }
             return SyncManifest(

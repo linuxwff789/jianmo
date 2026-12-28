@@ -18,7 +18,7 @@ class SyncEngine(
             try {
                 val client = WebDavClient(url, user, pass)
                 if (!client.isConfigured()) {
-                    return@withContext Result.failure(SyncException("请先填写 WebDAV 地址"))
+                    return@withContext Result.failure(SyncException("请先填写 HTTPS WebDAV 地址"))
                 }
                 val (code, _) = client.get("manifest.json")
                 when (code) {
@@ -34,7 +34,7 @@ class SyncEngine(
     suspend fun sync(url: String, user: String, pass: String): SyncResult =
         withContext(Dispatchers.IO) {
             val client = WebDavClient(url, user, pass)
-            if (!client.isConfigured()) throw SyncException("请先配置 WebDAV 地址")
+            if (!client.isConfigured()) throw SyncException("请先配置 HTTPS WebDAV 地址")
 
             client.ensureCollections()
 

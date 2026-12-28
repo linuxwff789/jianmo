@@ -23,6 +23,8 @@ class WebDavClient(
         var s = raw.trim()
         if (s.isEmpty()) return ""
         if (!s.contains("://")) s = "https://$s"
+        if (!s.startsWith("https://", ignoreCase = true)) return ""
+        if (s.any { it.isWhitespace() }) return ""
         return s.trimEnd('/') + "/"
     }
 
@@ -46,9 +48,27 @@ class WebDavClient(
             .build()
         client.newCall(request).execute().use { resp ->
             val code = resp.code
-            val body = if (code == 200) resp.body?.string() else null
+            val body = if (code == 200) readLimitedBody(resp) else null
             return code to body
         }
+    }
+
+    private fun readLimitedBody(resp: okhttp3.Response, maxBytes: Long = 8L * 1024 * 1024): String {
+        val body = resp.body ?: return ""
+        if (body.contentLength() > maxBytes) throw java.io.IOException("服务器响应过大")
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0L
+        body.source().use { source ->
+            while (true) {
+                val n = source.read(buf)
+                if (n <= 0) break
+                total += n
+                if (total > maxBytes) throw java.io.IOException("服务器响应过大")
+                out.write(buf, 0, n)
+            }
+        }
+        return out.toString("UTF-8")
     }
 
     fun put(path: String, bytes: ByteArray, mediaType: String = "text/markdown; charset=utf-8"): Int {
